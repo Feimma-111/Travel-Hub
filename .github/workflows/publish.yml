@@ -31,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Tickets without their own Asian fonts use the device's. Phones have them; this machine does not.
+      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
       # Builds dist/, then opens it with no network and no server.
       - run: npm run test:offline
       - uses: actions/upload-pages-artifact@v5
