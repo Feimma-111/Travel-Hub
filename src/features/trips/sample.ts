@@ -1,16 +1,20 @@
-import { saveBooking, saveTrip, updateSettings } from '../../db/repo';
-import { bookingSchema, legSchema, tripSchema, type Place } from '../../db/schema';
+import { db } from '../../db/db';
+import { saveBooking, saveBorderEntry, saveTransfer, saveTrip, saveWatchOut, updateSettings } from '../../db/repo';
+import { bookingSchema, borderEntrySchema, legSchema, transferSchema, tripSchema, watchOutSchema, type Place } from '../../db/schema';
 import { newId } from '../../lib/ids';
 import { addDays, deviceTz, todayIn } from '../../lib/time';
 
+/** Saved in one step, so it appears complete or not at all. */
+export const loadSampleTrip = (): Promise<void> => db.transaction('rw', db.tables, saveSample);
+
 /** Made-up bookings, dated from today, so the app can be tried straight away. */
-export async function loadSampleTrip(): Promise<void> {
+async function saveSample(): Promise<void> {
   const today = todayIn(deviceTz());
   const day = (n: number) => addDays(today, n);
   const now = Date.now();
   const tripId = newId();
   const stamps = { createdAt: now, updatedAt: now };
-  const place = (name: string, country: string, address = '', detail = ''): Place => ({ name, country, address, detail });
+  const place = (name: string, country: string, address = '', detail = ''): Place => ({ name, country, address, detail, coords: '' });
   const at = (n: number, time: string, tz: string) => ({ local: `${day(n)}T${time}`, tz });
   const [vienna, budapest, london] = ['Europe/Vienna', 'Europe/Budapest', 'Europe/London'];
 
@@ -46,6 +50,31 @@ export async function loadSampleTrip(): Promise<void> {
       from: place('Budapest Airport', 'HU', '', '2B'), to: place('London', 'GB', '', '3'),
     },
   ];
-  for (const b of bookings) await saveBooking(bookingSchema.parse({ ...base, id: newId(), ...b }));
+  const saved = bookings.map((b) => bookingSchema.parse({ ...base, id: newId(), ...b }));
+  for (const b of saved) await saveBooking(b);
+  const [train, hotel] = saved;
+
+  const step = (kind: string, text: string, minutes: number, line = '', stops: number | null = null) => ({ id: newId(), kind, text, line, stops, minutes });
+  const card = { tripId, leaveBy: null, tickets: {}, planB: {}, driver: {}, ...stamps };
+  await saveTransfer(transferSchema.parse({
+    ...card, id: newId(), title: 'Home to Vienna Hbf', anchor: { kind: 'before', id: train!.id }, bufferMinutes: 20,
+    from: place('Home', 'AT'), to: train!.from,
+    steps: [step('walk', 'Walk to the metro stop', 6), step('ride', 'Ride to Vienna Hbf', 11, 'Sample line 1, towards the south', 5), step('walk', 'Follow signs to the main hall', 5)],
+  }));
+  await saveTransfer(transferSchema.parse({
+    ...card, id: newId(), title: 'Keleti station to the hotel', anchor: { kind: 'after', id: train!.id }, bufferMinutes: 5, lastTransit: '23:30',
+    from: place('Budapest-Keleti', 'HU', '', 'South exit'), to: hotel!.from,
+    steps: [step('walk', 'Leave by the south exit and go down to the metro', 4), step('ride', 'Get off at the fourth stop', 8, 'Sample line 4, towards the river', 4), step('walk', 'Turn left out of the station. The hotel is on the corner', 5)],
+    tickets: { buy: 'Machine at the top of the escalator', pay: ['card', 'contactless'], reservation: 'no', validation: 'Stamp the ticket before the platform', luggage: 'One large bag is free' },
+    planB: { route: 'Night bus from the square in front of the station', taxiStand: 'Marked rank by the main entrance', taxiFare: 'Ask at the hotel for the usual price' },
+    driver: { lang: 'hu', address: 'Példa utca 12, 1000 Budapest' },
+  }));
+  await saveBorderEntry(borderEntrySchema.parse({
+    id: newId(), tripId, country: 'GB', purpose: 'Tourism', arriveDate: day(4), departDate: day(6), nextDestination: 'Home', ...stamps,
+  }));
+  await saveWatchOut(watchOutSchema.parse({
+    id: newId(), tripId, scope: { kind: 'country', id: 'HU' }, title: 'Stamp your ticket before you board', note: 'Sample note. Write what you find out yourself.',
+    category: 'transit', severity: 'important', phase: 'transit', ...stamps,
+  }));
   await updateSettings({ currentTripId: tripId });
 }

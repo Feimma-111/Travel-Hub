@@ -11,11 +11,14 @@ export type TimelineEvent = {
   ms: number;
 };
 
+/** Stays and rentals get a second line when they end. */
+export const hasEndEvent = (b: Booking): boolean => (b.type === 'stay' || b.type === 'car') && b.end !== null;
+
 export function buildEvents(bookings: Booking[]): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const booking of bookings) {
     events.push({ key: `${booking.id}:start`, booking, part: 'start', at: booking.start, ms: toMs(booking.start) });
-    if ((booking.type === 'stay' || booking.type === 'car') && booking.end) {
+    if (hasEndEvent(booking) && booking.end) {
       events.push({ key: `${booking.id}:end`, booking, part: 'end', at: booking.end, ms: toMs(booking.end) });
     }
   }

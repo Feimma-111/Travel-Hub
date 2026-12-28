@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
+import { Route } from 'lucide-react';
 import { BOOKING_STATUSES, BOOKING_TYPES, bookingSchema, type Booking, type BookingType, type Place } from '../../db/schema';
 import type { TripData } from '../../lib/hooks';
 import { saveBooking } from '../../db/repo';
@@ -23,7 +24,13 @@ export function TypePicker() {
             </Link>
           </li>
         ))}
+        <li>
+          <Link href="/bookings/transfer/new" className="flex h-full min-h-16 items-center gap-3 rounded-md border border-line bg-surface p-3 font-semibold hover:border-accent">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink" aria-hidden><Route size={19} /></span>Transfer card
+          </Link>
+        </li>
       </ul>
+      <p className="mt-4 text-muted">A transfer card holds step-by-step directions between two places.</p>
     </div>
   );
 }
@@ -31,7 +38,7 @@ export function TypePicker() {
 /** Times stay as raw input until saving; an empty optional time becomes null. */
 type Draft = Omit<Booking, 'end' | 'changeDeadline' | 'to'> & { end: ZonedTime; changeDeadline: ZonedTime; to: Place };
 
-const emptyPlace = (country = ''): Place => ({ name: '', address: '', country, detail: '' });
+const emptyPlace = (country = ''): Place => ({ name: '', address: '', country, detail: '', coords: '' });
 
 /**
  * Country and zone are filled in only when the whole trip is in one country.

@@ -1,13 +1,15 @@
+import { Fragment } from 'react';
 import { Link } from 'wouter';
 import { Paperclip, Plus } from 'lucide-react';
-import type { Settings } from '../../db/schema';
+import type { Settings, Transfer } from '../../db/schema';
 import type { TripData } from '../../lib/hooks';
 import { useNow } from '../../lib/hooks';
 import { findAlerts, findConnections, type Connection } from '../../lib/alerts';
 import { statusLabel, typeInfo } from '../../lib/bookingTypes';
 import { countryName } from '../../lib/places';
 import { datePart, dayShiftLabel, daysBetween, formatDay, formatDuration } from '../../lib/time';
-import { buildEvents, findNextUp, groupByDay, legOn, type TimelineEvent } from '../../lib/timeline';
+import { buildEvents, findNextUp, groupByDay, hasEndEvent, legOn, type TimelineEvent } from '../../lib/timeline';
+import { TransferRow } from '../transfers/TransferRow';
 import { AlertList } from '../../ui/Alerts';
 import { buttonClass } from '../../ui/controls';
 import { TypePlate } from '../../ui/icons';
@@ -75,19 +77,31 @@ export function EventRow({ event, isNext, files, selected, connection }: { event
 
 export function Timeline({ data, settings, selectedId }: { data: TripData; settings: Settings; selectedId?: string }) {
   const now = useNow(30_000);
-  const { bookings, legs, attachments } = data;
+  const { bookings, legs, attachments, transfers } = data;
   const days = groupByDay(buildEvents(bookings));
   const alerts = findAlerts(bookings, settings.limits);
   const connections = findConnections(bookings, settings.limits);
   const up = findNextUp(bookings, now);
   const nextKey = (up.current ?? up.next)?.key;
+  const row = (t: Transfer) => <TransferRow key={t.id} transfer={t} bookings={bookings} selected={t.id === selectedId} />;
+  const beside = (kind: 'before' | 'after', id: string) => transfers.filter((t) => t.anchor.kind === kind && t.anchor.id === id).map(row);
+  const loose = transfers.filter((t) => t.anchor.kind === 'none' || t.anchor.kind === 'leg');
+  const around = loose.length > 0 && (
+    <section>
+      <h2 className="border-b-2 border-ink px-3 pb-1.5 text-lg font-bold">Getting around</h2>
+      <ul className="pt-1">{loose.map(row)}</ul>
+    </section>
+  );
 
   if (bookings.length === 0) {
     return (
-      <div className="px-3 py-10">
+      <div className="space-y-8 px-3 py-10">
+        <div>
         <h2 className="text-xl font-bold">No bookings yet</h2>
         <p className="mt-1 mb-5 max-w-prose text-muted">Add each flight, train, stay and ticket. Then attach the PDF or QR code so it opens with no signal.</p>
         <Link href="/bookings/new" className={buttonClass('primary')}><Plus size={20} aria-hidden />Add booking</Link>
+        </div>
+        {around}
       </div>
     );
   }
@@ -103,19 +117,24 @@ export function Timeline({ data, settings, selectedId }: { data: TripData; setti
           <section key={`${day.date}:${i}`} aria-label={formatDay(day.date)}>
             <h2 className="flex items-center gap-3 border-b-2 border-ink px-3 pb-1.5 text-lg font-bold">
               {formatDay(day.date)}
-              {leg && <span className="ml-auto flex items-center gap-2 text-sm font-semibold"><CountryPlate code={leg.country} />{leg.city || countryName(leg.country)}</span>}
+              {leg && <Link href={`/countries/${leg.country}`} className="ml-auto flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4"><CountryPlate code={leg.country} />{leg.city || countryName(leg.country)}</Link>}
             </h2>
             {repeats && <p className="px-3 pt-2 text-sm text-muted">You crossed the date line, so this date comes round again.</p>}
             <ol className="pt-1">
               {day.events.map((e) => (
-                <EventRow key={e.key} event={e} isNext={e.key === nextKey} selected={e.booking.id === selectedId}
-                  files={attachments.filter((a) => a.ownerId === e.booking.id).length}
-                  connection={e.part === 'start' ? connections.find((c) => c.toId === e.booking.id) : undefined} />
+                <Fragment key={e.key}>
+                  {e.part === 'start' && beside('before', e.booking.id)}
+                  <EventRow event={e} isNext={e.key === nextKey} selected={e.booking.id === selectedId}
+                    files={attachments.filter((a) => a.ownerId === e.booking.id).length}
+                    connection={e.part === 'start' ? connections.find((c) => c.toId === e.booking.id) : undefined} />
+                  {(e.part === 'end' || !hasEndEvent(e.booking)) && beside('after', e.booking.id)}
+                </Fragment>
               ))}
             </ol>
           </section>
         );
       })}
+      {around}
     </div>
   );
 }

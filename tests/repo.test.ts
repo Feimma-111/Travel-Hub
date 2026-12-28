@@ -2,10 +2,11 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/db/db';
 import {
-  addAttachment, checkAttachment, deleteBooking, deleteTrip, getSettings, saveBooking, saveTrip, updateSettings,
+  addAttachment, checkAttachment, deleteBooking, deleteDocument, deleteTransfer, deleteTrip, getSettings, saveBooking, saveBorderEntry,
+  saveCheck, saveDocument, saveTransfer, saveTrip, saveWatchOut, updateSettings,
 } from '../src/db/repo';
 import { tripSchema } from '../src/db/schema';
-import { booking } from './fixtures';
+import { booking, doc, entry, leg, transfer, watchOut } from './fixtures';
 
 const pdf = () => new TextEncoder().encode('%PDF-1.4 ticket \u0000\u00ff').buffer as ArrayBuffer;
 const trip = tripSchema.parse({
@@ -71,6 +72,52 @@ describe('deleting', () => {
     const counts = await Promise.all([db.trips, db.bookings, db.attachments, db.attachmentBytes].map((t) => t.count()));
     expect(counts).toEqual([0, 0, 0, 0]);
     expect((await getSettings()).currentTripId).toBeNull();
+  });
+});
+
+describe('deleting with cards, sheets and watch-outs', () => {
+  const train = booking('train', '2026-05-02T09:00 Europe/Vienna', null);
+  it('keeps directions when their booking goes, and drops its watch-outs', async () => {
+    await saveBooking(train);
+    await saveTransfer(transfer({ id: 'x', anchor: { kind: 'before', id: train.id } }));
+    await saveBorderEntry(entry('HU', '2026-05-01', '2026-05-04', { onwardBookingId: train.id }));
+    await saveWatchOut(watchOut('w', { kind: 'booking', id: train.id }));
+    await deleteBooking(train.id);
+    expect((await db.transfers.get('x'))?.anchor.kind).toBe('none');
+    expect((await db.borderEntries.get('eHU'))?.onwardBookingId).toBeNull();
+    expect(await db.watchOuts.count()).toBe(0);
+  });
+  it('keeps cards and watch-outs when their stop is removed', async () => {
+    await saveTrip(trip, [leg('Budapest', 'HU', '2026-05-01', '2026-05-04')]);
+    await saveTransfer(transfer({ id: 'x', anchor: { kind: 'leg', id: 'Budapest' } }));
+    await saveWatchOut(watchOut('w', { kind: 'city', id: 'Budapest' }));
+    await saveTrip(trip, []);
+    expect((await db.transfers.get('x'))?.anchor.kind).toBe('none');
+    expect((await db.watchOuts.get('w'))?.scope).toEqual({ kind: 'country', id: 'HU' });
+  });
+  it('removes all of a trip but never your passport', async () => {
+    await saveTrip(trip, [leg('Budapest', 'HU', '2026-05-01', '2026-05-04')]);
+    await saveTransfer(transfer());
+    await saveBorderEntry(entry('HU', '2026-05-01', '2026-05-04'));
+    await saveWatchOut(watchOut('w', { kind: 'country', id: 'HU' }));
+    await saveCheck({ id: 'c', tripId: 't1', label: 'Maps', done: true, createdAt: 0 });
+    await saveDocument(doc('passport'));
+    const scan = await addAttachment({ tripId: null, ownerType: 'document', ownerId: 'd-passport', category: 'visa', name: 'p.pdf', data: pdf() });
+    await deleteTrip('t1');
+    const counts = await Promise.all([db.legs, db.transfers, db.borderEntries, db.watchOuts, db.checks].map((t) => t.count()));
+    expect(counts).toEqual([0, 0, 0, 0, 0]);
+    expect(await checkAttachment(scan)).toBe('ok');
+    await deleteDocument('d-passport');
+    expect(await db.attachmentBytes.count()).toBe(0);
+  });
+  it('removes a card with its files', async () => {
+    await saveTransfer(transfer());
+    await addAttachment({ tripId: 't1', ownerType: 'transfer', ownerId: 'x1', category: 'misc', name: 'map.pdf', data: pdf() });
+    await deleteTransfer('x1');
+    expect([await db.transfers.count(), await db.attachmentBytes.count()]).toEqual([0, 0]);
+  });
+  it('refuses a link that could run code', () => {
+    expect(() => saveDocument(doc('visa', { officialUrl: 'javascript:alert(1)' }))).toThrow('https://');
   });
 });
 

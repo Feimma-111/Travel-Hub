@@ -1,8 +1,11 @@
-import { bookingSchema, type Booking, type Limits, type Place } from '../src/db/schema';
+import {
+  bookingSchema, borderEntrySchema, documentSchema, legSchema, transferSchema, watchOutSchema,
+  type Booking, type BorderEntry, type Leg, type Limits, type Place, type Transfer, type TransferStep, type TravelerDocument, type WatchOut,
+} from '../src/db/schema';
 
 export const limits: Limits = { domestic: 60, border: 120, ground: 20 };
 
-export const place = (name: string, country = ''): Place => ({ name, country, address: '', detail: '' });
+export const place = (name: string, country = ''): Place => ({ name, country, address: '', detail: '', coords: '' });
 
 let n = 0;
 /** Times are "2026-05-02T09:00 Europe/Vienna". */
@@ -33,3 +36,24 @@ export function booking(
     ...extra,
   });
 }
+
+const stamps = { createdAt: 0, updatedAt: 0 };
+export const leg = (id: string, country: string, arriveDate: string, departDate: string): Leg =>
+  legSchema.parse({ id, tripId: 't1', country, city: id, arriveDate, departDate, tz: 'Europe/Vienna' });
+
+export const transfer = (extra: Partial<Transfer> = {}): Transfer =>
+  transferSchema.parse({
+    id: 'x1', tripId: 't1', title: 'To the station', anchor: { kind: 'none', id: '' }, from: place('A'), to: place('B'),
+    steps: [], bufferMinutes: 0, leaveBy: null, tickets: {}, planB: {}, driver: {}, ...stamps, ...extra,
+  });
+export const step = (kind: TransferStep['kind'], minutes: number | null): TransferStep =>
+  ({ id: `s${kind}${minutes}`, kind, text: kind, line: '', stops: null, minutes });
+
+export const entry = (country: string, arriveDate: string, departDate: string, extra: Partial<BorderEntry> = {}): BorderEntry =>
+  borderEntrySchema.parse({ id: `e${country}`, tripId: 't1', country, purpose: 'Tourism', arriveDate, departDate, ...stamps, ...extra });
+
+export const doc = (kind: TravelerDocument['kind'], extra: Partial<TravelerDocument> = {}): TravelerDocument =>
+  documentSchema.parse({ id: `d-${kind}`, kind, ...stamps, ...extra });
+
+export const watchOut = (id: string, scope: WatchOut['scope'], extra: Partial<WatchOut> = {}): WatchOut =>
+  watchOutSchema.parse({ id, tripId: 't1', scope, title: id, category: 'transit', severity: 'critical', phase: 'transit', ...stamps, ...extra });

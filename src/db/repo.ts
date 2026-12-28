@@ -2,15 +2,27 @@ import { db } from './db';
 import {
   attachmentSchema,
   bookingSchema,
+  borderEntrySchema,
+  checkSchema,
+  countryInfoSchema,
+  documentSchema,
   legSchema,
   settingsSchema,
+  transferSchema,
   tripSchema,
+  watchOutSchema,
   type Attachment,
   type AttachmentCategory,
   type Booking,
+  type BorderEntry,
+  type Check,
+  type CountryInfo,
   type Leg,
   type Settings,
+  type Transfer,
+  type TravelerDocument,
   type Trip,
+  type WatchOut,
 } from './schema';
 import { deviceTz } from '../lib/time';
 import { newId } from '../lib/ids';
@@ -18,7 +30,11 @@ import { FileError, MAX_FILE_BYTES, formatBytes, sha256, sniffMime } from '../li
 
 export const defaultSettings = (): Settings => settingsSchema.parse({ id: 'app', homeTz: deviceTz() });
 
-export const getSettings = async (): Promise<Settings> => (await db.settings.get('app')) ?? defaultSettings();
+/** Parsed on the way out, so settings added in a newer version get their defaults. */
+export async function getSettings(): Promise<Settings> {
+  const saved = await db.settings.get('app');
+  return saved ? settingsSchema.parse(saved) : defaultSettings();
+}
 
 export const updateSettings = (patch: Partial<Omit<Settings, 'id'>>) =>
   db.transaction('rw', db.settings, async () => {
@@ -29,20 +45,34 @@ export const updateSettings = (patch: Partial<Omit<Settings, 'id'>>) =>
 export async function saveTrip(trip: Trip, legs: Leg[]): Promise<void> {
   const validTrip = tripSchema.parse({ ...trip, updatedAt: Date.now() });
   const validLegs = legs.map((leg) => legSchema.parse({ ...leg, tripId: trip.id }));
-  await db.transaction('rw', db.trips, db.legs, async () => {
+  await db.transaction('rw', db.trips, db.legs, db.transfers, db.watchOuts, async () => {
     await db.trips.put(validTrip);
+    await releaseRemovedLegs(trip.id, new Set(validLegs.map((l) => l.id)));
     await db.legs.where('tripId').equals(trip.id).delete();
     await db.legs.bulkPut(validLegs);
   });
 }
 
+/** Cards and watch-outs on a removed stop are kept, not lost with it. */
+async function releaseRemovedLegs(tripId: string, kept: Set<string>): Promise<void> {
+  const removed = new Map((await db.legs.where({ tripId }).toArray()).filter((l) => !kept.has(l.id)).map((l) => [l.id, l]));
+  if (removed.size === 0) return;
+  await db.transfers.where({ tripId }).modify((t) => {
+    if (t.anchor.kind === 'leg' && removed.has(t.anchor.id)) t.anchor = { kind: 'none', id: '' };
+  });
+  await db.watchOuts.where({ tripId }).modify((w) => {
+    const leg = w.scope.kind === 'city' ? removed.get(w.scope.id) : undefined;
+    if (leg) w.scope = { kind: 'country', id: leg.country };
+  });
+}
+
 export const deleteTrip = (tripId: string) =>
-  db.transaction('rw', [db.trips, db.legs, db.bookings, db.attachments, db.attachmentBytes, db.settings], async () => {
+  db.transaction('rw', db.tables, async () => {
     const files = await db.attachments.where('tripId').equals(tripId).primaryKeys();
     await db.attachmentBytes.bulkDelete(files);
     await db.attachments.bulkDelete(files);
     await db.bookings.where('tripId').equals(tripId).delete();
-    await db.legs.where('tripId').equals(tripId).delete();
+    await Promise.all([db.legs, db.transfers, db.borderEntries, db.watchOuts, db.checks].map((t) => t.where('tripId').equals(tripId).delete()));
     await db.trips.delete(tripId);
     const settings = await db.settings.get('app');
     if (settings?.currentTripId === tripId) await db.settings.update('app', { currentTripId: null });
@@ -51,16 +81,77 @@ export const deleteTrip = (tripId: string) =>
 export const saveBooking = (booking: Booking) =>
   db.bookings.put(bookingSchema.parse({ ...booking, updatedAt: Date.now() }));
 
+type FileOwner = Exclude<Attachment['ownerType'], 'trip'>;
+
+/** Call inside a transaction. */
+async function deleteFilesOf(ownerType: FileOwner, ownerId: string): Promise<void> {
+  const files = await db.attachments.where('[ownerType+ownerId]').equals([ownerType, ownerId]).primaryKeys();
+  await db.attachmentBytes.bulkDelete(files);
+  await db.attachments.bulkDelete(files);
+}
+
+const deleteWatchOutsOn = (kind: WatchOut['scope']['kind'], id: string) =>
+  db.watchOuts.filter((w) => w.scope.kind === kind && w.scope.id === id).delete();
+
 export const deleteBooking = (bookingId: string) =>
-  db.transaction('rw', db.bookings, db.attachments, db.attachmentBytes, async () => {
-    const files = await db.attachments.where('[ownerType+ownerId]').equals(['booking', bookingId]).primaryKeys();
-    await db.attachmentBytes.bulkDelete(files);
-    await db.attachments.bulkDelete(files);
+  db.transaction('rw', db.tables, async () => {
+    await deleteFilesOf('booking', bookingId);
+    await deleteWatchOutsOn('booking', bookingId);
+    // Directions are still useful without the booking.
+    await db.transfers
+      .filter((t) => (t.anchor.kind === 'before' || t.anchor.kind === 'after') && t.anchor.id === bookingId)
+      .modify({ anchor: { kind: 'none', id: '' } });
+    await db.borderEntries.filter((e) => e.onwardBookingId === bookingId).modify({ onwardBookingId: null });
     await db.bookings.delete(bookingId);
   });
 
+export const saveTransfer = (transfer: Transfer) =>
+  db.transfers.put(transferSchema.parse({ ...transfer, updatedAt: Date.now() }));
+
+export const deleteTransfer = (id: string) =>
+  db.transaction('rw', db.tables, async () => {
+    await deleteFilesOf('transfer', id);
+    await deleteWatchOutsOn('transfer', id);
+    await db.transfers.delete(id);
+  });
+
+export const saveBorderEntry = (entry: BorderEntry) =>
+  db.borderEntries.put(borderEntrySchema.parse({ ...entry, updatedAt: Date.now() }));
+
+/** Marks one gap on a sheet as not needed, or brings it back. */
+export const setNotNeeded = (entryId: string, gap: string, off: boolean) =>
+  db.borderEntries.where({ id: entryId }).modify((e) => { e.notNeeded = [...e.notNeeded.filter((g) => g !== gap), ...(off ? [gap] : [])]; });
+
+export const setNoSheet = (tripId: string, country: string, off: boolean) =>
+  db.trips.where({ id: tripId }).modify((t) => { t.noSheet = [...t.noSheet.filter((c) => c !== country), ...(off ? [country] : [])]; });
+
+export const deleteBorderEntry = (id: string) =>
+  db.transaction('rw', db.tables, async () => {
+    await deleteFilesOf('border', id);
+    await db.borderEntries.delete(id);
+  });
+
+export const saveDocument = (document: TravelerDocument) =>
+  db.documents.put(documentSchema.parse({ ...document, updatedAt: Date.now() }));
+
+export const deleteDocument = (id: string) =>
+  db.transaction('rw', db.tables, async () => {
+    await deleteFilesOf('document', id);
+    await db.documents.delete(id);
+  });
+
+export const saveWatchOut = (watchOut: WatchOut) =>
+  db.watchOuts.put(watchOutSchema.parse({ ...watchOut, updatedAt: Date.now() }));
+export const deleteWatchOut = (id: string) => db.watchOuts.delete(id);
+
+export const saveCountryInfo = (info: CountryInfo) =>
+  db.countryInfo.put(countryInfoSchema.parse({ ...info, updatedAt: Date.now() }));
+
+export const saveCheck = (check: Check) => db.checks.put(checkSchema.parse(check));
+export const deleteCheck = (id: string) => db.checks.delete(id);
+
 type NewAttachment = {
-  tripId: string;
+  tripId: string | null;
   ownerType: Attachment['ownerType'];
   ownerId: string;
   category: AttachmentCategory;

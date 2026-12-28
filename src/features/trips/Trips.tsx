@@ -110,7 +110,7 @@ function checkTrip(trip: Trip, legs: Leg[]): Record<string, string> {
 export function TripForm({ trip, legs: savedLegs = [], settings }: { trip?: Trip; legs?: Leg[]; settings: Settings }) {
   const [, go] = useLocation();
   const [draft, setDraft] = useState<Trip>(
-    () => trip ?? { id: newId(), title: '', startDate: '', endDate: '', statusOverride: null, notes: '', createdAt: Date.now(), updatedAt: Date.now() },
+    () => trip ?? { id: newId(), title: '', startDate: '', endDate: '', statusOverride: null, noSheet: [], notes: '', createdAt: Date.now(), updatedAt: Date.now() },
   );
   const [legs, setLegs] = useState<Leg[]>(savedLegs);
   // Checked from the first save attempt on, so each error clears as it is fixed.

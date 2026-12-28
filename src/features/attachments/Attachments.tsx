@@ -4,6 +4,8 @@ import { FileText, Image, Maximize2, Plus } from 'lucide-react';
 import type { Attachment, AttachmentCategory } from '../../db/schema';
 import type { TripData } from '../../lib/hooks';
 import { addAttachment, deleteAttachment } from '../../db/repo';
+import { documentLabel } from '../../lib/border';
+import { countryName } from '../../lib/places';
 import { ACCEPTED_FILES, FileError, LARGE_FILE_BYTES, formatBytes } from '../../lib/files';
 import { Button, ConfirmButton } from '../../ui/controls';
 import { canDisplay } from './canDisplay';
@@ -85,13 +87,18 @@ export function Attachments({ files, owner, category }: { files: Attachment[]; o
 
 const categoryLabel: Record<AttachmentCategory, string> = {
   ticket: 'Tickets and QR codes', stay: 'Accommodation', insurance: 'Insurance',
-  visa: 'Visas and permits', emergency: 'Emergency scans', misc: 'Other',
+  visa: 'Passports, visas and permits', emergency: 'Emergency scans', misc: 'Other',
 };
 
 export function FilesPage({ data }: { data: TripData }) {
-  const { trip, bookings, attachments } = data;
+  const { trip } = data;
+  const attachments = [...data.attachments, ...data.documentFiles];
   const [category, setCategory] = useState<AttachmentCategory>('misc');
-  const titles = new Map(bookings.map((b) => [b.id, b.title]));
+  const titles = new Map([
+    ...[...data.bookings, ...data.transfers].map((x) => [x.id, x.title] as const),
+    ...data.borderEntries.map((e) => [e.id, `Border sheet, ${countryName(e.country)}`] as const),
+    ...data.documents.map((d) => [d.id, d.title || documentLabel[d.kind]] as const),
+  ]);
   const owner: Owner = { tripId: trip.id, ownerType: 'trip', ownerId: trip.id };
   const tripFiles = attachments.filter((a) => a.ownerType === 'trip');
 

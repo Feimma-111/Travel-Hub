@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'wouter';
-import { ArrowLeft, Pencil, Phone } from 'lucide-react';
+import { ArrowLeft, CarTaxiFront, Pencil, Phone, Plus } from 'lucide-react';
 import type { Booking, Place, Settings } from '../../db/schema';
 import type { TripData } from '../../lib/hooks';
 import { deleteBooking } from '../../db/repo';
@@ -10,6 +10,10 @@ import { datePart, formatDay, formatDuration, toMs, type ZonedTime } from '../..
 import { AlertList } from '../../ui/Alerts';
 import { ConfirmButton, CopyCode, buttonClass } from '../../ui/controls';
 import { TypePlate } from '../../ui/icons';
+import { MapLinks, Section } from '../../ui/layout';
+import { AddWatchOut, WatchOutList } from '../../ui/WatchOuts';
+import { forBooking } from '../../lib/watchouts';
+import { TransferRow } from '../transfers/TransferRow';
 import { HomeTime, LocalTime, zoneNote } from '../../ui/Time';
 import { Attachments } from '../attachments/Attachments';
 
@@ -33,17 +37,9 @@ function TimePlace({ label, at, place, detailLabel }: { label: string; at: Zoned
         {place?.address && <p className="select-text">{place.address}</p>}
         {place?.country && <p className="text-sm text-muted">{countryName(place.country)}</p>}
         {at && <p className="text-sm text-muted">{zoneNote(at)}</p>}
+        {place && <MapLinks place={place} />}
       </div>
     </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-line pt-4">
-      <h2 className="mb-2 text-lg font-bold">{title}</h2>
-      {children}
-    </section>
   );
 }
 
@@ -52,6 +48,7 @@ export function BookingDetail({ booking: b, data, settings }: { booking: Booking
   const info = typeInfo[b.type];
   const alerts = findAlerts(data.bookings, settings.limits).filter((a) => a.bookingIds.includes(b.id));
   const files = data.attachments.filter((a) => a.ownerType === 'booking' && a.ownerId === b.id);
+  const cards = data.transfers.filter((t) => (t.anchor.kind === 'before' || t.anchor.kind === 'after') && t.anchor.id === b.id);
   const details = info.fields.map(([key, label]) => [label, b[key]] as const).filter(([, value]) => value);
 
   return (
@@ -72,6 +69,7 @@ export function BookingDetail({ booking: b, data, settings }: { booking: Booking
       </header>
 
       <AlertList alerts={alerts} />
+      <WatchOutList items={forBooking(b, data.watchOuts, data.legs)} />
       {b.reference && <CopyCode label="Booking reference" value={b.reference} large />}
       <Attachments files={files} owner={{ tripId: b.tripId, ownerType: 'booking', ownerId: b.id }}
         category={b.type === 'stay' ? 'stay' : 'ticket'} />
@@ -80,6 +78,9 @@ export function BookingDetail({ booking: b, data, settings }: { booking: Booking
         <TimePlace label={info.start} at={b.start} place={b.from} detailLabel={info.detail} />
         {(b.end || b.to) && <TimePlace label={info.end} at={b.end} place={b.to} detailLabel={info.detail} />}
       </div>
+      {b.type === 'stay' && (b.from.address || b.from.name) && (
+        <Link href={`/driver/booking/${b.id}`} className={buttonClass('plain', 'w-full')}><CarTaxiFront size={22} aria-hidden />Show the driver this address</Link>
+      )}
       {info.transport && b.end && <p className="text-muted">Journey time {formatDuration(toMs(b.end) - toMs(b.start))}</p>}
 
       {details.length > 0 && (
@@ -102,6 +103,15 @@ export function BookingDetail({ booking: b, data, settings }: { booking: Booking
       )}
       {b.instructions && <Section title="Check-in instructions"><p className="whitespace-pre-line select-text">{b.instructions}</p></Section>}
       {b.notes && <Section title="Private notes"><p className="whitespace-pre-line select-text">{b.notes}</p></Section>}
+
+      <Section title="Getting there and away">
+        {cards.length > 0 && <ul className="-mx-3 mb-2">{cards.map((t) => <TransferRow key={t.id} transfer={t} bookings={data.bookings} />)}</ul>}
+        <div className="flex flex-wrap gap-3">
+          <Link href={`/bookings/transfer/new/before/${b.id}`} className={buttonClass('plain')}><Plus size={20} aria-hidden />Directions to here</Link>
+          <Link href={`/bookings/transfer/new/after/${b.id}`} className={buttonClass('plain')}><Plus size={20} aria-hidden />Directions from here</Link>
+        </div>
+      </Section>
+      <AddWatchOut scope={{ kind: 'booking', id: b.id }} />
 
       <div className="border-t border-line pt-5">
         <ConfirmButton title="Delete this booking?" action="Delete"

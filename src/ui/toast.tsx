@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 
 let show: ((message: string) => void) | null = null;
-export const toast = (message: string) => show?.(message);
+/** An empty message clears the current one. */
+export const toast = (message: string): void => show?.(message);
 
 export function ToastHost() {
   const [message, setMessage] = useState('');

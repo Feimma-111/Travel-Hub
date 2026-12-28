@@ -5,6 +5,8 @@ import { db } from '../../db/db';
 import { checkAttachment } from '../../db/repo';
 import type { Attachment } from '../../db/schema';
 import { FileError } from '../../lib/files';
+import { useWakeLock } from '../../lib/hooks';
+import { toast } from '../../ui/toast';
 import type { PdfDocument, PdfPage } from './pdf';
 
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
@@ -13,35 +15,6 @@ const MARGIN = 32;
 type Loaded =
   | { kind: 'image'; url: string }
   | { kind: 'pdf'; doc: PdfDocument };
-
-/** Keeps the screen on. Phones drop the lock when hidden, so ask again on return. */
-function useWakeLock(): boolean {
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let closed = false;
-    const acquire = async () => {
-      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
-      try {
-        const next = await navigator.wakeLock.request('screen');
-        if (closed) return void next.release();
-        lock = next;
-        setHeld(true);
-        next.addEventListener('release', () => setHeld(false));
-      } catch {
-        setHeld(false);
-      }
-    };
-    void acquire();
-    document.addEventListener('visibilitychange', acquire);
-    return () => {
-      closed = true;
-      document.removeEventListener('visibilitychange', acquire);
-      void lock?.release();
-    };
-  }, []);
-  return held;
-}
 
 function useSize(ref: RefObject<HTMLElement | null>) {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -102,7 +75,7 @@ function PdfPageView({ doc, number, width }: { doc: PdfDocument; number: number;
   );
 }
 
-export function Viewer({ attachmentId }: { attachmentId: string }) {
+export function Viewer({ attachmentId, onClose }: { attachmentId: string; onClose?: () => void }) {
   const [, go] = useLocation();
   const [file, setFile] = useState<Attachment | null>(null);
   const [reference, setReference] = useState('');
@@ -113,6 +86,8 @@ export function Viewer({ attachmentId }: { attachmentId: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const size = useSize(scroller);
   const awake = useWakeLock();
+  // Nothing may cover a code that is being scanned.
+  useEffect(() => toast(''), []);
 
   useEffect(() => {
     let live = true;
@@ -126,7 +101,7 @@ export function Viewer({ attachmentId }: { attachmentId: string }) {
         if (live) setReference(booking?.reference ?? '');
       }
       const state = await checkAttachment(found);
-      if (state !== 'ok') throw new FileError(`The saved copy is ${state}. Add the file again from its booking.`);
+      if (state !== 'ok') throw new FileError(`The saved copy is ${state}. Delete it and add the file again.`);
       const { data } = (await db.attachmentBytes.get(found.id))!;
       if (found.mime === 'application/pdf') {
         const { openPdf } = await import('./pdf');
@@ -157,7 +132,7 @@ export function Viewer({ attachmentId }: { attachmentId: string }) {
     el.scrollTop = (el.scrollTop + anchor) * ratio - anchor;
   }, [zoom, content]);
 
-  const close = () => (history.length > 1 ? history.back() : go('/'));
+  const close = onClose ?? (() => (history.length > 1 ? history.back() : go('/')));
   const step = (by: 1 | -1) => setZoom((z) => ZOOMS[ZOOMS.indexOf(z) + by] ?? z);
   const pageWidth = Math.min(size.width, 960) * zoom;
   // Scanners need clear white space around a QR code, even if the screenshot was cropped tight.
@@ -166,13 +141,13 @@ export function Viewer({ attachmentId }: { attachmentId: string }) {
   // Always white, whatever the theme: scanners need a bright background.
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-white text-black" role="dialog" aria-modal="true" aria-label={file?.name ?? 'File'}>
-      <header className="pad-top flex items-center gap-3 border-b border-neutral-300 px-3 py-2">
+      <header className="pad-top border-b border-neutral-300"><div className="flex items-center gap-3 px-3 py-2">
         <button type="button" onClick={close} className="inline-flex min-h-12 items-center gap-2 rounded-md border border-black px-4 font-bold"><X size={20} aria-hidden />Close</button>
         <div className="min-w-0 flex-1 text-right">
           {reference && <p className="font-mono text-lg leading-tight font-bold tracking-wider">{reference}</p>}
           <p className="truncate text-sm">{file?.name}</p>
         </div>
-      </header>
+      </div></header>
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-white" onDoubleClick={() => setZoom(zoom === 1 ? 2 : 1)}>
         {problem && <p role="alert" className="mx-auto max-w-md p-8 text-center text-lg font-bold">{problem}</p>}
@@ -191,8 +166,8 @@ export function Viewer({ attachmentId }: { attachmentId: string }) {
         )}
       </div>
 
-      <footer className="pad-bottom border-t border-neutral-300 px-3 py-2">
-        <div className="flex items-center justify-between gap-3">
+      <footer className="pad-bottom border-t border-neutral-300">
+        <div className="flex items-center justify-between gap-3 px-3 py-2">
           <p className="text-sm">{awake ? 'Screen stays on. ' : ''}Turn brightness up to scan.</p>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label="Zoom out" className="grid size-12 place-items-center rounded-md border border-black disabled:opacity-30"><Minus aria-hidden /></button>

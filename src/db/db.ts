@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Attachment, Booking, Leg, Settings, Trip } from './schema';
+import type {
+  Attachment, BorderEntry, Booking, Check, CountryInfo, Leg, Settings, Transfer, TravelerDocument, Trip, WatchOut,
+} from './schema';
 
 export type AttachmentBytes = { id: string; data: ArrayBuffer };
 
@@ -10,6 +12,12 @@ export class TravelDb extends Dexie {
   attachments!: EntityTable<Attachment, 'id'>;
   attachmentBytes!: EntityTable<AttachmentBytes, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
+  transfers!: EntityTable<Transfer, 'id'>;
+  borderEntries!: EntityTable<BorderEntry, 'id'>;
+  documents!: EntityTable<TravelerDocument, 'id'>;
+  watchOuts!: EntityTable<WatchOut, 'id'>;
+  countryInfo!: EntityTable<CountryInfo, 'id'>;
+  checks!: EntityTable<Check, 'id'>;
 
   constructor(name = 'travel-hub') {
     super(name);
@@ -21,6 +29,23 @@ export class TravelDb extends Dexie {
       attachmentBytes: 'id',
       settings: 'id',
     });
+    // Never edit a published version. Phones already hold data in it.
+    this.version(2)
+      .stores({
+        transfers: 'id, tripId',
+        borderEntries: 'id, tripId',
+        documents: 'id',
+        watchOuts: 'id, tripId',
+        countryInfo: 'id',
+        checks: 'id, tripId',
+      })
+      .upgrade(async (tx) => {
+        await tx.table<Trip>('trips').toCollection().modify((t) => { t.noSheet ??= []; });
+        await tx.table<Booking>('bookings').toCollection().modify((b) => {
+          b.from.coords ??= '';
+          if (b.to) b.to.coords ??= '';
+        });
+      });
   }
 }
 

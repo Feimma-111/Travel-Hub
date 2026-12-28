@@ -1,41 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { APP_URL, day, installedApp } from './app';
 import { policyPdf, qrPng, ticketPdf } from './files';
 
-const PORT = 4179;
-/** Set TRAVEL_HUB_URL to test a published copy instead of the local build. */
-const LIVE = process.env.TRAVEL_HUB_URL;
-const URL_ = LIVE ?? `http://localhost:${PORT}/`;
-
-let profile: string;
-let server: ChildProcess | undefined;
-
-test.beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'travel-hub-'));
-  if (LIVE) return;
-  // Vite allows one preview per project, so a preview left open would block this one.
-  const args = ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'];
-  server = spawn('node', args, { stdio: 'ignore' });
-  await expect.poll(() => fetch(URL_).then((r) => r.ok, () => false), { timeout: 15_000 }).toBe(true);
-});
-test.afterAll(async () => {
-  server?.kill();
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-});
-
-const open = async (): Promise<[BrowserContext, Page, string[]]> => {
-  const context = await chromium.launchPersistentContext(profile, {
-    channel: 'chrome', viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna',
-  });
-  const page = context.pages()[0] ?? (await context.newPage());
-  const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(e.message));
-  return [context, page, errors];
-};
+const { open, restartOffline } = installedApp();
 
 /** Share of dark pixels between two heights (of 400), so a blank or missing line fails. */
 const inkIn = (page: Page, selector: string, [top, bottom] = [0, 180]) =>
@@ -52,11 +19,9 @@ const inkIn = (page: Page, selector: string, [top, bottom] = [0, 180]) =>
     return dark / (data.length / 4);
   }, [top, bottom] as const);
 
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-
 test('everything opens after a cold start with no network and no server', async () => {
   let [context, page, errors] = await open();
-  await page.goto(URL_);
+  await page.goto(APP_URL);
 
   await page.getByRole('link', { name: 'Create a trip' }).click();
   await page.getByLabel('Trip name').fill('Winter in Budapest');
@@ -92,14 +57,7 @@ test('everything opens after a cold start with no network and no server', async 
   await page.evaluate(() => navigator.serviceWorker.ready);
   expect(errors).toEqual([]);
 
-  // Close the app completely, stop the server, and cut the network.
-  await context.close();
-  server?.kill();
-  if (!LIVE) await expect.poll(() => fetch(URL_).then(() => 'up', () => 'down')).toBe('down');
-  [context, page, errors] = await open();
-  await context.setOffline(true);
-
-  await page.goto(URL_);
+  [context, page, errors] = await restartOffline(context);
   await expect(page.getByRole('region', { name: 'Next up' })).toContainText('Vienna Hbf to Budapest-Keleti');
   await expect(page.getByRole('button', { name: 'Copy Booking reference SMPL01' })).toBeVisible();
 

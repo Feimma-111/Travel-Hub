@@ -78,8 +78,11 @@ const asUtc = (date: string) => new Date(`${date}T00:00:00Z`);
 
 export const formatDay = (date: string): string => dayFormat.format(asUtc(date));
 export const formatDate = (date: string): string => dayYearFormat.format(asUtc(date));
-export const formatRange = (from: string, to: string): string =>
-  from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
+/** Dates never break across lines, only between them. */
+export const formatRange = (from: string, to: string): string => {
+  const whole = (date: string) => formatDate(date).replaceAll(' ', '\u00a0');
+  return from === to ? whole(from) : `${whole(from)} – ${whole(to)}`;
+};
 
 /** Rounds down, so a connection is never shown longer than it is. */
 export function formatDuration(ms: number): string {
