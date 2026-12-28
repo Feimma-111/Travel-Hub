@@ -15,6 +15,12 @@ all stored on your own device. There is no account, no server and no tracking.
   <img src="docs/screenshots/ticket.png" width="250" alt="A QR code shown full screen on white, with the booking reference above it">
 </p>
 
+<p>
+  <img src="docs/screenshots/transfer.png" width="250" alt="A transfer card: three numbered steps from the station to the hotel, with minutes, stops and a reminder to stamp the ticket">
+  <img src="docs/screenshots/driver.png" width="250" alt="Show the driver: a Hungarian sentence and the hotel address in very large black letters on white">
+  <img src="docs/screenshots/border.png" width="250" alt="A handed-over phone: only the entry details and passport for one country, with an Unlock button">
+</p>
+
 *Screenshots show the built-in sample trip. All bookings in it are made up.*
 
 ## What it does
@@ -35,6 +41,25 @@ bookings that overlap. You choose the limits.
 | Domestic flight or ferry | 60 minutes |
 | Border crossing | 120 minutes |
 | Train, bus or shuttle | 20 minutes |
+
+**Walks you from door to door.** A transfer card holds the steps between two
+places: which exit, which line and direction, how many stops, how long. It works
+out when to leave, warns you if you would miss the last service, and keeps a Plan
+B. **Show the driver** puts the address on screen in huge letters, with a polite
+sentence in the local language.
+
+**Has your border papers ready.** Border Mode makes one sheet for each country:
+passport, visas, onward ticket, where you stay, insurance and funds. It counts
+how long your passport lasts after you leave and lists what is still missing.
+**Hand over phone** then hides everything except that sheet.
+
+**Reminds you at the right moment.** Save a watch-out for a country, city, booking
+or transfer, such as "stamp your ticket before you board". Important ones appear
+on the screens where they matter. Each country also has a page for emergency
+numbers, your embassy, currency and plugs.
+
+**Checks you are ready.** A list before you go shows which bookings have no file,
+which border sheets are incomplete and which rules you have not looked up yet.
 
 **Gets time zones right.** Each time is shown as printed on the ticket, in local
 time. You can add your home time as a second line. Clock changes and the date
@@ -83,14 +108,20 @@ Use HTTPS, or offline mode stays off.
   original tickets somewhere else too.
 - **It has not been tested on an iPhone or in Safari yet.** Testing so far has
   been in Chrome.
+- **It does not know any country's rules.** It stores the official link and the date
+  you checked. It never fills in entry rules or emergency numbers for you.
 - **Anyone who can unlock your device can open the app.** Your data relies on the
   device's own lock.
+- **Hand over phone hides things, it does not secure them.** Anyone holding the
+  phone can tap Unlock. For a real lock, add Guided Access on iPhone or app
+  pinning on Android.
+- **Map links leave the app.** Tapping one sends that address to the map service.
 
 ## Roadmap
 
 - [x] **Phase 1:** trips, timeline, alerts, tickets, offline install
-- [ ] **Phase 2:** step-by-step transfer cards, a "Show the Driver" card in the
-      local language, a border control summary, and warnings that appear where they matter
+- [x] **Phase 2:** transfer cards, Show the driver, Border Mode, watch-outs and the
+      checklist before you go
 - [ ] **Phase 3:** encrypted backup, a printable emergency packet, and an offline readiness check
 - [ ] **Phase 4:** optional AI that runs on your own computer and reads messy booking emails
 
@@ -103,13 +134,14 @@ Dexie, PDFs are drawn by PDF.js, and a service worker saves the app for offline 
 
 ```bash
 npm run dev            # development server, no offline mode
-npm test               # time zones, alerts, timeline and storage
+npm test               # times, alerts, transfers, border checks, storage and upgrades
 npm run test:offline   # opens the app with no network and no server (needs Chrome)
 ```
 
 `test:offline` adds a trip, a booking and three files, closes the browser, stops
 the server and starts again offline. It then checks that the booking, both PDFs
-and the QR image really appear.
+and the QR image really appear. A second test hands the phone over and makes sure
+that nothing private shows, even after a restart.
 
 Every push to `main` runs these tests and publishes the app if they pass.
 

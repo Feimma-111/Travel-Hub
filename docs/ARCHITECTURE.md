@@ -19,7 +19,7 @@ e2e/          Offline cold-start test (Playwright, installed Chrome)
 
 ## IndexedDB layout
 
-Version 1, built in Phase 1:
+Version 1 (Phase 1):
 
 | Table | Indexes | Notes |
 |---|---|---|
@@ -30,19 +30,23 @@ Version 1, built in Phase 1:
 | `attachmentBytes` | `id` | Raw bytes, apart from the details so lists stay fast |
 | `settings` | `id` | One row, `app` |
 
-Planned. Dexie adds tables in a new version without touching existing data:
+Version 2 (Phase 2) adds tables, and gives old places an empty `coords` and old
+trips an empty `noSheet`:
 
-| Table | Phase | Notes |
+| Table | Indexes | Notes |
 |---|---|---|
-| `transferCards` | 2 | Steps, fares, last transit, Plan B, local-script card |
-| `borderEntries` | 2 | One per crossing. Onward and stay proof point to bookings, never copy them |
-| `travelerDocs` | 2 | Passport, visas, permits, insurance. Shared across trips |
-| `watchOuts` | 2 | Attached to a country, city, booking or transfer card |
-| `countryInfo` | 2 | Emergency numbers, embassy, currency, plugs |
-| `checklist` | 2 | Pre-departure items |
+| `transfers` | `id, tripId` | Steps, fares, last service, Plan B, driver card. Anchored to a booking, a stop, or nothing |
+| `borderEntries` | `id, tripId` | One per visit to a country. Onward and stay proof are found in the bookings, never copied |
+| `documents` | `id` | Passport, visas, permits, insurance. Shared by all trips, so deleting a trip keeps them |
+| `watchOuts` | `id, tripId` | Scoped to a country, stop, booking or transfer |
+| `countryInfo` | `id` | Emergency numbers, embassy, currency, plugs. Keyed by country and shared by all trips |
+| `checks` | `id, tripId` | Only the checklist items ticked by hand |
 
-`attachments.ownerType` gains a value for each new owner, so the vault in
-Phase 3 is a view over this one table.
+Never edit a version that has been published. Phones already hold data in it, so
+add a new one. `tests/upgrade.test.ts` opens a real version 1 database.
+
+Files on a document have `tripId: null`, so the vault in Phase 3 is a view over
+the one `attachments` table.
 
 ## Rules
 
@@ -52,6 +56,10 @@ Phase 3 is a view over this one table.
 - **Alerts are calculated, never stored.** `Cancelled` and `Backup` bookings are ignored.
 - **Unknown means cautious.** A flight or ferry with a missing country is checked
   against the longer border-crossing limit.
+- **No answer beats a wrong one.** A leave-by time appears only when every step has
+  its minutes. Country rules and emergency numbers are never filled in.
+- **The checklist is worked out from the trip**, so an item cannot stay ticked
+  after it stops being true.
 - **Files are proven readable when added.** The app opens the file, writes it,
   reads it back and compares the hash before reporting success.
 - **Updates wait for the user.** A new version never reloads the app by itself.
@@ -64,7 +72,13 @@ Phase 3 is a view over this one table.
   unlock the phone can open the app.
 - Phase 3 backups use PBKDF2 and AES-256-GCM from Web Crypto. There is no
   passphrase reset.
-- Privacy Safe Mode (Phase 2) is a convenience lock, not a security boundary.
+- Handing over the phone is a convenience lock, not a security boundary. While
+  `settings.handOverEntryId` is set, `App.tsx` renders `HandOver` instead of the
+  whole app, so no address, back button or restart leads anywhere else. It leaves
+  out warnings, watch-outs, links and private notes, and opens only the files that
+  belong to that sheet.
+- Links typed by the user must start with `http://` or `https://`, so a saved link
+  cannot run code.
 
 ## Known platform limits
 
