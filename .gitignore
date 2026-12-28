@@ -1,0 +1,11 @@
+node_modules
+dist
+public/pdfjs
+test-results
+playwright-report
+*.travelvault
+.DS_Store
+
+# Local editor settings
+.vscode
+.idea
