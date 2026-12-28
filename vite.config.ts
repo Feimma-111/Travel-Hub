@@ -56,7 +56,7 @@ export default defineConfig({
       },
       workbox: {
         // Everything is precached and served cache-first.
-        globPatterns: ['**/*.{html,js,mjs,css,woff2,png,svg,wasm,bcmap,pfb,ttf,icc}'],
+        globPatterns: ['**/*.{html,js,mjs,css,woff2,png,svg,bin}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

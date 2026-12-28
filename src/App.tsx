@@ -7,6 +7,7 @@ import { updateSettings } from './db/repo';
 import { BOOKING_TYPES, type BookingType, type Settings } from './db/schema';
 import { useCurrentTrip, useSettings, type TripData } from './lib/hooks';
 import { zoneCity } from './lib/time';
+import type { StorageStatus } from './lib/storage';
 import { followSystemTheme } from './lib/theme';
 import { FilesPage } from './features/attachments/Attachments';
 import { Viewer } from './features/attachments/Viewer';
@@ -18,7 +19,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { StorageBanner, useStorageStatus } from './features/settings/StoragePanel';
 import { EditTrip, TripForm, TripList, TripsPage, Welcome } from './features/trips/Trips';
 import { Button, buttonClass } from './ui/controls';
-import { ToastHost } from './ui/toast';
+import { ToastHost, toast } from './ui/toast';
 
 const tabs: [string, string, LucideIcon][] = [
   ['/', 'Now', House],
@@ -50,6 +51,22 @@ function UpdateNotice() {
       <Button variant="primary" onClick={() => updateServiceWorker(true)}>Update now</Button>
       <Button onClick={() => setReady(false)}>Later</Button>
     </div>
+  );
+}
+
+/** The first save takes a few seconds. Leaving early would mean no offline app. */
+function SavingNotice({ status }: { status: StorageStatus | null }) {
+  const saving = import.meta.env.PROD && status !== null && status.secure && !status.shellCached;
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !saving) toast('Saved. Travel Hub now opens with no signal.');
+    wasSaving.current = saving;
+  }, [saving]);
+  if (!saving) return null;
+  return (
+    <p role="status" className="border-b border-line bg-surface px-4 py-3">
+      <strong>Saving the app for offline use.</strong> Stay online and keep it open until this message goes.
+    </p>
   );
 }
 
@@ -152,6 +169,7 @@ function Shell({ settings }: { settings: Settings }) {
           </div>
         </header>
         <UpdateNotice />
+        <SavingNotice status={status} />
         {path === '/' && <StorageBanner status={status} />}
         <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-12">
           <Switch>

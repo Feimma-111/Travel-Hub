@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => {
   server?.kill();
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 const open = async (): Promise<[BrowserContext, Page, string[]]> => {
@@ -37,21 +37,20 @@ const open = async (): Promise<[BrowserContext, Page, string[]]> => {
   return [context, page, errors];
 };
 
-/** Share of dark pixels, so a blank canvas fails. */
-const inkIn = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => {
+/** Share of dark pixels between two heights (of 400), so a blank or missing line fails. */
+const inkIn = (page: Page, selector: string, [top, bottom] = [0, 180]) =>
+  page.locator(selector).evaluate((el, [top, bottom]) => {
     const source = el as HTMLCanvasElement | HTMLImageElement;
     const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 400 });
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, 300, 400);
     ctx.drawImage(source, 0, 0, 300, 400);
-    // Top 45% only: this is where the text lines are.
-    const { data } = ctx.getImageData(0, 0, 300, 180);
+    const { data } = ctx.getImageData(0, top, 300, bottom - top);
     let dark = 0;
     for (let i = 0; i < data.length; i += 4) if (data[i]! < 128) dark++;
     return dark / (data.length / 4);
-  });
+  }, [top, bottom] as const);
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
@@ -106,7 +105,9 @@ test('everything opens after a cold start with no network and no server', async 
 
   await page.getByRole('link', { name: 'Show ticket' }).click();
   await expect(page.locator('canvas[data-state="ready"]')).toBeVisible();
-  expect(await inkIn(page, 'canvas')).toBeGreaterThan(0.01);
+  expect(await inkIn(page, 'canvas', [30, 65])).toBeGreaterThan(0.01);
+  // The Japanese line needs a character map from the packed support file.
+  expect(await inkIn(page, 'canvas', [90, 130])).toBeGreaterThan(0.01);
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(page.getByText('150%')).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();

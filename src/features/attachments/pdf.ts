@@ -6,7 +6,34 @@ import { FileError } from '../../lib/files';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-const support = (folder: string) => new URL(`pdfjs/${folder}/`, document.baseURI).href;
+const folder = new URL('pdfjs/', document.baseURI).href;
+
+type Pack = { index: Record<string, [offset: number, size: number]>; data: Uint8Array };
+let pack: Promise<Pack> | null = null;
+
+/** One file built by scripts/pack-pdfjs.mjs, fetched only when a PDF needs it. */
+function loadPack(): Promise<Pack> {
+  pack ??= fetch(`${folder}support.bin`).then(async (response) => {
+    if (!response.ok) throw new Error(`PDF support file: ${response.status}`);
+    const buffer = await response.arrayBuffer();
+    const length = new DataView(buffer).getUint32(0, true);
+    const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as Pack['index'];
+    return { index, data: new Uint8Array(buffer, 4 + length) };
+  });
+  // Allow another try after a failure.
+  pack.catch(() => { pack = null; });
+  return pack;
+}
+
+/** Stands in for PDF.js's own loader, which fetches each file separately. */
+class PackedFiles {
+  async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
+    const { index, data } = await loadPack();
+    const entry = index[filename];
+    if (!entry) throw new Error(`Not in the PDF support file: ${filename}`);
+    return data.slice(entry[0], entry[0] + entry[1]);
+  }
+}
 
 export type PdfDocument = pdfjs.PDFDocumentProxy;
 export type PdfPage = pdfjs.PDFPageProxy;
@@ -15,11 +42,12 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
   const task = pdfjs.getDocument({
     // PDF.js takes ownership of the buffer, so give it a copy.
     data: new Uint8Array(data.slice(0)),
-    cMapUrl: support('cmaps'),
-    cMapPacked: true,
-    standardFontDataUrl: support('standard_fonts'),
-    wasmUrl: support('wasm'),
-    iccUrl: support('iccs'),
+    BinaryDataFactory: PackedFiles,
+    useWorkerFetch: false,
+    // PDF.js checks that these are set. wasmUrl also locates the plain-JavaScript decoders.
+    cMapUrl: folder,
+    standardFontDataUrl: folder,
+    wasmUrl: folder,
   });
   try {
     return await task.promise;

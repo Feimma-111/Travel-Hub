@@ -12,7 +12,7 @@ src/
   lib/        Logic with no UI: time, alerts, timeline, next-up, files, storage status
   ui/         Shared controls
   features/   One folder per screen area
-scripts/      Copies PDF.js support files into the build
+scripts/      Packs PDF.js support files into one file for offline use
 tests/        Unit tests (Vitest)
 e2e/          Offline cold-start test (Playwright, installed Chrome)
 ```
@@ -72,6 +72,11 @@ Phase 3 is a view over this one table.
   then add trips.
 - Service workers need HTTPS. `localhost` is the only exception.
 - Web pages cannot change screen brightness.
+- The service worker saves its files one at a time, so the number of files sets
+  how long the first visit takes. With 206 files it took 57 seconds on GitHub
+  Pages. Keep the count low.
+- Every GitHub Pages site under one account shares an origin, and so shares
+  browser storage. Another project published there could read this app's data.
 - Phase 4: a page served over HTTPS generally cannot call a plain `http://`
   Ollama address on another machine. The desktop model needs HTTPS (for example
   through Tailscale) or the app must run from `localhost`. The policy's
