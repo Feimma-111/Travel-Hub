@@ -43,11 +43,40 @@ trips an empty `noSheet`:
 | `countryInfo` | `id` | Emergency numbers, embassy, currency, plugs. Keyed by country and shared by all trips |
 | `checks` | `id, tripId` | Only the checklist items ticked by hand |
 
+Version 3 (Phase 3) adds no tables. Each attachment gets `tags`, `updatedAt`, and
+`checked`: when this device last opened the file, and how that went.
+
 Never edit a version that has been published. Phones already hold data in it, so
 add a new one. `tests/upgrade.test.ts` opens a real version 1 database.
 
-Files on a document have `tripId: null`, so the vault in Phase 3 is a view over
-the one `attachments` table.
+Files on a document have `tripId: null`. The Files screen is a view over the one
+`attachments` table.
+
+## Files and the offline check
+
+`features/attachments/confirm.ts` reads a file from this device, compares its hash and
+opens it the way the viewer does. The result goes into `checked`.
+
+- It runs when a file is added, when the user starts the offline check, and in the
+  background for files without a result.
+- A restored backup clears every result, because the new device has not opened them.
+- If the PDF viewer itself fails to load, nothing is recorded. That says nothing about
+  the file.
+- A check is not a change, so it never makes a backup look out of date.
+- The heading "Ready for no signal" depends only on what stops something from opening:
+  the app files and the attached files. Storage, installing and backups are advice.
+
+## Emergency packet
+
+`lib/packet.ts` turns a trip into plain data: sections, items, label and value. The page,
+the printout, the saved web page and the Markdown file are all made from it, so they say
+the same.
+
+- Private notes, and cancelled or backup bookings, never go in.
+- A missing emergency number becomes a line to write on, never a guess.
+- `packet.css` is plain CSS because the saved web page carries a copy of it. That page
+  has its pictures inside and loads nothing.
+- Files are drawn as pictures, at most six pages each. The caption says if there are more.
 
 ## Backup file
 
@@ -83,6 +112,8 @@ loads nothing from the internet. Links to other sites open in the default browse
 - Trips belong to that address and to the bundle id. Changing either leaves them behind.
 - They are stored in `~/Library/WebKit/io.github.feimma-111.travel-hub`, apart from the
   app, so replacing the app keeps them.
+- Mac web views ignore `window.print()`, so the app replaces it and opens the Mac print
+  window itself. File > Print does the same.
 - WebKit deletes data that has not been used for a while, to stop tracking. The app
   turns that off. macOS can still clear it when the disk is almost full.
 
@@ -111,6 +142,8 @@ loads nothing from the internet. Links to other sites open in the default browse
 - Backups use PBKDF2 and AES-256-GCM from Web Crypto, with no other crypto code. A
   wrong passphrase and a changed file both fail closed. There is no passphrase reset.
   Anyone with the file can see its size and how many files it holds, nothing else.
+- The emergency packet is not encrypted, and the screen says so. Passport and visa numbers
+  can be left out.
 - Handing over the phone is a convenience lock, not a security boundary. While
   `settings.handOverEntryId` is set, `App.tsx` renders `HandOver` instead of the
   whole app, so no address, back button or restart leads anywhere else. It leaves

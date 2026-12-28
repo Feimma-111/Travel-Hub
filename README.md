@@ -21,6 +21,12 @@ all stored on your own device. There is no account, no server and no tracking.
   <img src="docs/screenshots/border.png" width="250" alt="A handed-over phone: only the entry details and passport for one country, with an Unlock button">
 </p>
 
+<p>
+  <img src="docs/screenshots/files.png" width="250" alt="The Files screen: search, filters by type and tag, and a small picture of each file">
+  <img src="docs/screenshots/offline.png" width="250" alt="The offline check: Ready for no signal, with a line for the files, the app, storage and the backup">
+  <img src="docs/screenshots/packet.png" width="250" alt="The emergency packet: emergency and embassy numbers for each country in large print">
+</p>
+
 *Screenshots show the built-in sample trip. All bookings in it are made up.*
 
 ## What it does
@@ -61,6 +67,18 @@ numbers, your embassy, currency and plugs.
 **Checks you are ready.** A list before you go shows which bookings have no file,
 which border sheets are incomplete and which rules you have not looked up yet.
 
+**Finds any file in seconds.** Files shows every ticket, scan and policy with a small
+picture. Search by name, booking, reference or your own tags. A badge marks files
+that are large, or that have not been opened on this device yet.
+
+**Proves it works offline.** The offline check opens every saved file for real and
+names any that fail, while you still have time to add them again.
+
+**Puts the essentials on paper.** The emergency packet holds emergency and embassy
+numbers, insurance, documents, stays, bookings and directions. Print it, or save it
+as a PDF, a web page or plain text, with or without pictures of your files. Missing
+numbers get a line to write on. Private notes are left out.
+
 **Makes locked backups.** One file holds every trip, document and ticket, encrypted
 with a passphrase only you know. Use it to recover from a lost phone, or to move
 your trips to another device.
@@ -90,7 +108,7 @@ Open **<https://feimma-111.github.io/Travel-Hub/>** and choose **Try a sample tr
 2. Open it from the Home Screen, **then** add your trips. On iPhone the installed
    app does not share data with Safari.
 3. Stay online until the "Saving the app for offline use" message goes.
-4. In **Settings**, check that it says "App opens offline".
+4. In **Settings**, tap **Check that everything opens offline**.
 5. Turn on airplane mode, close the app, and open it again to be sure.
 
 ### Put it on your Mac
@@ -133,9 +151,12 @@ Use HTTPS, or offline mode stays off.
 
 - **Backups are not automatic.** Settings and the checklist tell you when something
   has changed since the last one. Keep the file somewhere other than your phone.
+- **The emergency packet is not locked.** Anyone who finds the paper or the file can read
+  it. You can leave passport and visa numbers out.
 - **There is no passphrase reset.** Without it, nobody can open the backup.
 - **It has not been tested on an iPhone yet.** Testing so far has been in Chrome and
-  in the Mac app, which uses the same engine as Safari.
+  in the Mac app, which uses the same engine as Safari. If Print does nothing on your
+  phone, choose **Save as a web page** and print that file instead.
 - **It does not know any country's rules.** It stores the official link and the date
   you checked. It never fills in entry rules or emergency numbers for you.
 - **Anyone who can unlock your device can open the app.** Your data relies on the
@@ -150,8 +171,8 @@ Use HTTPS, or offline mode stays off.
 - [x] **Phase 1:** trips, timeline, alerts, tickets, offline install
 - [x] **Phase 2:** transfer cards, Show the driver, Border Mode, watch-outs and the
       checklist before you go
-- [ ] **Phase 3:** encrypted backup (done), then a document vault, a printable emergency
-      packet, and an offline readiness check
+- [x] **Phase 3:** encrypted backup, searchable files, a printable emergency packet and
+      the offline check
 - [ ] **Phase 4:** optional AI that runs on your own computer and reads messy booking emails
 
 It will not have live flight tracking, built-in maps, logins or social features.
@@ -172,7 +193,8 @@ npm run test:mac       # builds a separate test copy of the Mac app and drives i
 the server and starts again offline. It then checks that the booking, both PDFs
 and the QR image really appear. A second test hands the phone over and makes sure
 that nothing private shows, even after a restart. A third makes a backup in one
-browser and restores it in another, both offline.
+browser and restores it in another, both offline. A fourth searches the files, damages
+one to see that the offline check finds it, and reads the printed packet.
 
 Every push to `main` runs these tests and publishes the app if they pass.
 
