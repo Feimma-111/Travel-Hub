@@ -12,9 +12,10 @@ src/
   lib/        Logic with no UI: time, alerts, timeline, next-up, files, storage status
   ui/         Shared controls
   features/   One folder per screen area
-scripts/      Packs PDF.js support files into one file for offline use
+mac/          The Mac app (Swift) and its test driver
+scripts/      Packs PDF.js support files into one file, builds and tests the Mac app
 tests/        Unit tests (Vitest)
-e2e/          Offline cold-start test (Playwright, installed Chrome)
+e2e/          Offline tests (Playwright, installed Chrome)
 ```
 
 ## IndexedDB layout
@@ -48,6 +49,43 @@ add a new one. `tests/upgrade.test.ts` opens a real version 1 database.
 Files on a document have `tripId: null`, so the vault in Phase 3 is a view over
 the one `attachments` table.
 
+## Backup file
+
+`lib/vault.ts` is the container and knows nothing about trips. `db/backup.ts` puts
+the tables in it. All numbers are little-endian, except the counter in the IV.
+
+| Part | Content |
+|---|---|
+| `TRAVELVAULT` + 1 byte | Name and container version |
+| 4 bytes + JSON | Key settings: PBKDF2-SHA-256, 600,000 rounds, 16-byte salt, 8-byte nonce, chunk count. Not secret |
+| Chunk 0 | All tables except file bytes, as JSON |
+| Chunk 1 and up | One attached file each, in the order of `attachments` |
+
+- Each chunk is its length, then AES-256-GCM ciphertext. The IV is the nonce plus the
+  chunk number. The header and chunk number are authenticated too, so a changed,
+  moved, missing or extra chunk makes opening fail.
+- A new backup is opened again with the same passphrase, and every file compared with
+  its hash, before the user is told it is ready.
+- Restoring stores the files first under new ids. One transaction then replaces every
+  table, so a failure at any point leaves the old trips as they were.
+- It counts as a backup (`settings.lastBackupAt`) only after the user confirms the file
+  is there. A browser cannot tell the app whether a download was kept.
+- A new table must be added to `backupTables`, and a test fails if it is not. Give new
+  tables and fields a default, or older backups stop opening.
+  `tests/first-backup.txt` is a frozen one that must always open.
+
+## Mac app
+
+`mac/TravelHub.swift` is one window with a WebKit view. The build in `dist/` is copied
+into the app and served under `travelhub://app/`, so it needs no service worker and
+loads nothing from the internet. Links to other sites open in the default browser.
+
+- Trips belong to that address and to the bundle id. Changing either leaves them behind.
+- They are stored in `~/Library/WebKit/io.github.feimma-111.travel-hub`, apart from the
+  app, so replacing the app keeps them.
+- WebKit deletes data that has not been used for a while, to stop tracking. The app
+  turns that off. macOS can still clear it when the disk is almost full.
+
 ## Rules
 
 - **Time.** A time is stored as `{ local: "2026-03-14T09:40", tz: "Europe/Vienna" }`,
@@ -70,8 +108,9 @@ the one `attachments` table.
   any other origin.
 - Data at rest relies on the device's own lock and encryption. Anyone who can
   unlock the phone can open the app.
-- Phase 3 backups use PBKDF2 and AES-256-GCM from Web Crypto. There is no
-  passphrase reset.
+- Backups use PBKDF2 and AES-256-GCM from Web Crypto, with no other crypto code. A
+  wrong passphrase and a changed file both fail closed. There is no passphrase reset.
+  Anyone with the file can see its size and how many files it holds, nothing else.
 - Handing over the phone is a convenience lock, not a security boundary. While
   `settings.handOverEntryId` is set, `App.tsx` renders `HandOver` instead of the
   whole app, so no address, back button or restart leads anywhere else. It leaves

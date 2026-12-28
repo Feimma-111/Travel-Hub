@@ -61,6 +61,10 @@ numbers, your embassy, currency and plugs.
 **Checks you are ready.** A list before you go shows which bookings have no file,
 which border sheets are incomplete and which rules you have not looked up yet.
 
+**Makes locked backups.** One file holds every trip, document and ticket, encrypted
+with a passphrase only you know. Use it to recover from a lost phone, or to move
+your trips to another device.
+
 **Gets time zones right.** Each time is shown as printed on the ticket, in local
 time. You can add your home time as a second line. Clock changes and the date
 line are handled.
@@ -89,6 +93,29 @@ Open **<https://feimma-111.github.io/Travel-Hub/>** and choose **Try a sample tr
 4. In **Settings**, check that it says "App opens offline".
 5. Turn on airplane mode, close the app, and open it again to be sure.
 
+### Put it on your Mac
+
+You can install it from Chrome or Safari like any web app. Or build the Mac app,
+which has its own window and carries every file it needs:
+
+```bash
+npm install
+npm run mac
+```
+
+This puts **Travel Hub** in Applications. It needs [Node.js](https://nodejs.org)
+22.12 or newer and Apple's command line tools (`xcode-select --install`). It does
+not update itself, so run `npm run mac` again for a new version. Your trips stay.
+
+### Move your trips to another device
+
+Devices do not sync. To copy everything across:
+
+1. On the first device, open **Settings > Make a backup** and save the file.
+2. Send the file to the second device, for example with AirDrop or a cloud drive.
+3. There, open **Settings > Restore from a backup**. This replaces what is on that
+   device. It does not combine the two.
+
 ### Run it yourself
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
@@ -104,10 +131,11 @@ Use HTTPS, or offline mode stays off.
 
 ## Good to know
 
-- **There is no backup yet.** It is planned for Phase 3. Until then, keep your
-  original tickets somewhere else too.
-- **It has not been tested on an iPhone or in Safari yet.** Testing so far has
-  been in Chrome.
+- **Backups are not automatic.** Settings and the checklist tell you when something
+  has changed since the last one. Keep the file somewhere other than your phone.
+- **There is no passphrase reset.** Without it, nobody can open the backup.
+- **It has not been tested on an iPhone yet.** Testing so far has been in Chrome and
+  in the Mac app, which uses the same engine as Safari.
 - **It does not know any country's rules.** It stores the official link and the date
   you checked. It never fills in entry rules or emergency numbers for you.
 - **Anyone who can unlock your device can open the app.** Your data relies on the
@@ -122,7 +150,8 @@ Use HTTPS, or offline mode stays off.
 - [x] **Phase 1:** trips, timeline, alerts, tickets, offline install
 - [x] **Phase 2:** transfer cards, Show the driver, Border Mode, watch-outs and the
       checklist before you go
-- [ ] **Phase 3:** encrypted backup, a printable emergency packet, and an offline readiness check
+- [ ] **Phase 3:** encrypted backup (done), then a document vault, a printable emergency
+      packet, and an offline readiness check
 - [ ] **Phase 4:** optional AI that runs on your own computer and reads messy booking emails
 
 It will not have live flight tracking, built-in maps, logins or social features.
@@ -134,14 +163,16 @@ Dexie, PDFs are drawn by PDF.js, and a service worker saves the app for offline 
 
 ```bash
 npm run dev            # development server, no offline mode
-npm test               # times, alerts, transfers, border checks, storage and upgrades
+npm test               # times, alerts, transfers, border checks, storage, upgrades and backups
 npm run test:offline   # opens the app with no network and no server (needs Chrome)
+npm run test:mac       # builds a separate test copy of the Mac app and drives it (needs a Mac)
 ```
 
 `test:offline` adds a trip, a booking and three files, closes the browser, stops
 the server and starts again offline. It then checks that the booking, both PDFs
 and the QR image really appear. A second test hands the phone over and makes sure
-that nothing private shows, even after a restart.
+that nothing private shows, even after a restart. A third makes a backup in one
+browser and restores it in another, both offline.
 
 Every push to `main` runs these tests and publishes the app if they pass.
 
