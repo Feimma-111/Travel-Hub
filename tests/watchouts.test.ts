@@ -37,12 +37,15 @@ it('works out the checklist from the trip and keeps ticks you made', () => {
     { id: 't1:maps', tripId: 't1', label: 'x', done: true, createdAt: 0 },
     { id: 'mine', tripId: 't1', label: 'Water the plants', done: false, createdAt: 1 },
   ];
-  const data = { trip, legs, checks, bookings: [train], borderEntries: [], documents: [], attachments: [], documentFiles: [] };
+  const data = { trip, legs, checks, bookings: [train], borderEntries: [], documents: [], attachments: [], documentFiles: [], transfers: [], watchOuts: [] };
   const now = Date.parse('2026-04-01');
-  expect(automaticItems(data, '2026-04-01', now).map((i) => i.done)).toEqual([false, false, false]);
-  expect(automaticItems(data, '2026-04-01', now)[2]!.detail).toContain(train.title);
+  expect(automaticItems(data, '2026-04-01', now, null).map((i) => i.done)).toEqual([false, false, false, false]);
+  expect(automaticItems(data, '2026-04-01', now, null)[2]!.detail).toContain(train.title);
   // Used tickets no longer need a file.
-  expect(automaticItems(data, '2026-06-01', Date.parse('2026-06-01'))[2]!.done).toBe(true);
+  expect(automaticItems(data, '2026-06-01', Date.parse('2026-06-01'), null)[2]!.done).toBe(true);
   expect(manualItems(data).map((i) => [i.label, i.done])).toContainEqual(['Water the plants', false]);
-  expect(readiness(data, '2026-04-01', now)).toEqual({ done: 1, total: 7 });
+  expect(readiness(data, '2026-04-01', now, null)).toEqual({ done: 1, total: 8 });
+  // A backup counts until something changes after it.
+  const backup = (at: number) => automaticItems({ ...data, trip: { ...trip, updatedAt: 500 } }, '2026-04-01', now, at).find((i) => i.id === 'backup')!.done;
+  expect([backup(499), backup(500)]).toEqual([false, true]);
 });

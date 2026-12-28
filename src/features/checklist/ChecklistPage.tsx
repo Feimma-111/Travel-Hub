@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { ChevronRight, CircleCheck, CircleDashed, Trash2 } from 'lucide-react';
 import { deleteCheck, saveCheck } from '../../db/repo';
+import type { Settings } from '../../db/schema';
 import { useNow, type TripData } from '../../lib/hooks';
 import { newId } from '../../lib/ids';
 import { automaticItems, manualItems } from '../../lib/readiness';
@@ -10,10 +11,10 @@ import { beforeYouGo } from '../../lib/watchouts';
 import { Button, TextField } from '../../ui/controls';
 import { WatchOutList } from '../../ui/WatchOuts';
 
-export function ChecklistPage({ data }: { data: TripData }) {
+export function ChecklistPage({ data, settings }: { data: TripData; settings: Settings }) {
   const now = useNow(60_000);
   const [label, setLabel] = useState('');
-  const automatic = automaticItems(data, todayIn(deviceTz(), now), now);
+  const automatic = automaticItems(data, todayIn(deviceTz(), now), now, settings.lastBackupAt);
   const manual = manualItems(data);
   const all = [...automatic, ...manual];
   const done = all.filter((i) => i.done).length;

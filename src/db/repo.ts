@@ -120,10 +120,10 @@ export const saveBorderEntry = (entry: BorderEntry) =>
 
 /** Marks one gap on a sheet as not needed, or brings it back. */
 export const setNotNeeded = (entryId: string, gap: string, off: boolean) =>
-  db.borderEntries.where({ id: entryId }).modify((e) => { e.notNeeded = [...e.notNeeded.filter((g) => g !== gap), ...(off ? [gap] : [])]; });
+  db.borderEntries.where({ id: entryId }).modify((e) => { e.notNeeded = [...e.notNeeded.filter((g) => g !== gap), ...(off ? [gap] : [])]; e.updatedAt = Date.now(); });
 
 export const setNoSheet = (tripId: string, country: string, off: boolean) =>
-  db.trips.where({ id: tripId }).modify((t) => { t.noSheet = [...t.noSheet.filter((c) => c !== country), ...(off ? [country] : [])]; });
+  db.trips.where({ id: tripId }).modify((t) => { t.noSheet = [...t.noSheet.filter((c) => c !== country), ...(off ? [country] : [])]; t.updatedAt = Date.now(); });
 
 export const deleteBorderEntry = (id: string) =>
   db.transaction('rw', db.tables, async () => {

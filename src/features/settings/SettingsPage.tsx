@@ -3,6 +3,7 @@ import type { Limits, Settings } from '../../db/schema';
 import type { StorageStatus } from '../../lib/storage';
 import { Field, Segmented, Switch } from '../../ui/controls';
 import { ZoneSelect } from '../../ui/place-fields';
+import { BackupPanel } from '../backup/BackupPanel';
 import { StoragePanel } from './StoragePanel';
 
 const limitFields: [keyof Limits, string, string][] = [
@@ -15,6 +16,8 @@ export function SettingsPage({ settings, status, refresh }: { settings: Settings
   return (
     <div className="max-w-2xl space-y-8">
       <h1 className="text-2xl font-bold">Settings</h1>
+
+      <BackupPanel settings={settings} />
 
       <StoragePanel status={status} refresh={refresh} />
 

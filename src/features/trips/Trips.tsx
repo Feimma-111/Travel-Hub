@@ -81,6 +81,7 @@ export function Welcome() {
       <div className="mt-6 flex flex-wrap gap-3">
         <Link href="/trips/new" className={buttonClass('primary')}><Plus size={20} aria-hidden />Create a trip</Link>
         <Button onClick={sample}>Try a sample trip</Button>
+        <Link href="/settings/restore" className={buttonClass('quiet')}>Restore from a backup</Link>
       </div>
     </div>
   );

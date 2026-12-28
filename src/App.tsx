@@ -7,8 +7,10 @@ import { updateSettings } from './db/repo';
 import { BOOKING_TYPES, DOCUMENT_KINDS, type BookingType, type DocumentKind, type Settings, type Transfer, type WatchOut } from './db/schema';
 import { useCurrentTrip, useSettings, type TripData } from './lib/hooks';
 import { zoneCity } from './lib/time';
-import type { StorageStatus } from './lib/storage';
+import { isMacApp, type StorageStatus } from './lib/storage';
 import { followSystemTheme } from './lib/theme';
+import { BackupPage } from './features/backup/BackupPage';
+import { RestorePage } from './features/backup/RestorePage';
 import { FilesPage } from './features/attachments/Attachments';
 import { Viewer } from './features/attachments/Viewer';
 import { BookingDetail } from './features/bookings/BookingDetail';
@@ -187,7 +189,7 @@ function Shell({ settings }: { settings: Settings }) {
             {data && <HomeTimeToggle settings={settings} />}
           </div>
         </header>
-        <UpdateNotice />
+        {!isMacApp() && <UpdateNotice />}
         <SavingNotice status={status} />
         {path === '/' && <StorageBanner status={status} />}
         <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-12">
@@ -217,8 +219,10 @@ function Shell({ settings }: { settings: Settings }) {
               const item = d.watchOuts.find((w) => w.id === id);
               return item ? <WatchOutForm key={id} watchOut={item} scope={item.scope} data={d} /> : <Redirect to="/" replace />;
             })}</Route>
-            <Route path="/checklist">{withTrip((d) => <ChecklistPage key={d.trip.id} data={d} />)}</Route>
+            <Route path="/checklist">{withTrip((d) => <ChecklistPage key={d.trip.id} data={d} settings={settings} />)}</Route>
             <Route path="/settings"><SettingsPage settings={settings} status={status} refresh={refresh} /></Route>
+            <Route path="/settings/backup"><BackupPage /></Route>
+            <Route path="/settings/restore"><RestorePage /></Route>
             <Route path="/bookings/*?">{withTrip((d) => <Bookings data={d} settings={settings} />)}</Route>
             <Route><Redirect to="/" replace /></Route>
           </Switch>

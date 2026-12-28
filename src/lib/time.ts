@@ -95,3 +95,9 @@ export function formatDuration(ms: number): string {
   if (hours) return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
   return `${minutes} min`;
 }
+
+/** A moment on this device's clock, such as when a backup was made. */
+export const formatMoment = (ms: number): string => new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
+export const latest = (rows: { createdAt?: number; updatedAt?: number }[]): number =>
+  rows.reduce((max, r) => Math.max(max, r.updatedAt ?? 0, r.createdAt ?? 0), 0);

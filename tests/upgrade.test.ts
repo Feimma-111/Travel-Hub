@@ -40,7 +40,7 @@ it('keeps every trip, booking and file when an installed app updates from versio
   expect(bookingSchema.safeParse(b1).success).toBe(true);
   expect(b2!.to).toBeNull();
   expect(new Uint8Array((await db.attachmentBytes.get('a1'))!.data)).toEqual(bytes);
-  expect(settingsSchema.parse(await db.settings.get('app'))).toEqual({ ...oldSettings, handOverEntryId: null });
+  expect(settingsSchema.parse(await db.settings.get('app'))).toEqual({ ...oldSettings, handOverEntryId: null, lastBackupAt: null });
   expect(await db.transfers.count()).toBe(0);
   await db.delete();
 });

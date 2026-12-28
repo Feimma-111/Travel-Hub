@@ -246,6 +246,8 @@ export const settingsSchema = z.object({
   currentTripId: z.string().nullable().default(null),
   /** While set, only this border sheet can be seen, even after a restart. */
   handOverEntryId: z.string().nullable().default(null),
+  /** When the last backup you saved was made. */
+  lastBackupAt: z.number().int().nullable().default(null),
   /** Minutes. A shorter gap is flagged. */
   limits: z
     .object({ domestic: minutes, border: minutes, ground: minutes })

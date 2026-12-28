@@ -1,11 +1,11 @@
-import type { BorderEntry, Check, Leg, Trip } from '../db/schema';
+import type { BorderEntry, Check, Leg, Transfer, Trip, WatchOut } from '../db/schema';
 import { borderFindings, missingEntries, verifiedFinding, type BorderData } from './border';
 import { isLive } from './bookingTypes';
 import { countryName } from './places';
-import { toMs } from './time';
+import { formatMoment, latest, toMs } from './time';
 
 export type ReadyItem = { id: string; label: string; done: boolean; detail: string; href?: string };
-export type ReadyData = BorderData & { trip: Trip; legs: Leg[]; borderEntries: BorderEntry[]; checks: Check[] };
+export type ReadyData = BorderData & { trip: Trip; legs: Leg[]; borderEntries: BorderEntry[]; checks: Check[]; transfers: Transfer[]; watchOuts: WatchOut[] };
 
 /** Only you can know these, so they are ticked by hand. */
 const BY_HAND: [string, string, string][] = [
@@ -17,7 +17,7 @@ const BY_HAND: [string, string, string][] = [
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
 
 /** Worked out from the trip, so an item can never stay ticked after it stops being true. */
-export function automaticItems(data: ReadyData, today: string, now: number): ReadyItem[] {
+export function automaticItems(data: ReadyData, today: string, now: number, lastBackupAt: number | null): ReadyItem[] {
   const { legs, borderEntries: entries, bookings, attachments } = data;
   const unset = missingEntries(legs, entries, data.trip.noSheet).map((e) => countryName(e.country));
   const unread = entries.filter((e) => verifiedFinding(e.rulesVerified, e.arriveDate, today, '')).map((e) => countryName(e.country));
@@ -25,6 +25,7 @@ export function automaticItems(data: ReadyData, today: string, now: number): Rea
   const ahead = bookings.filter((b) => isLive(b) && toMs(b.end ?? b.start) > now).sort((a, b) => toMs(a.start) - toMs(b.start));
   const noFile = ahead.filter((b) => !attachments.some((a) => a.ownerId === b.id)).map((b) => b.title);
   const nothing = legs.length === 0 && entries.length === 0;
+  const changed = latest([data.trip, ...bookings, ...attachments, ...entries, ...data.transfers, ...data.watchOuts, ...data.documents, ...data.documentFiles]);
   const still = (countries: string[]) => list([...new Set(countries)]);
 
   return [
@@ -43,6 +44,11 @@ export function automaticItems(data: ReadyData, today: string, now: number): Rea
       done: bookings.length > 0 && noFile.length === 0,
       detail: bookings.length === 0 ? 'Add your bookings first.' : `Missing: ${list(noFile)}`,
     },
+    {
+      id: 'backup', label: 'Backup made since your last change', href: '/settings/backup',
+      done: lastBackupAt !== null && changed <= lastBackupAt,
+      detail: lastBackupAt === null ? 'No backup yet.' : `The last one is from ${formatMoment(lastBackupAt)}.`,
+    },
   ];
 }
 
@@ -57,7 +63,7 @@ export function manualItems({ trip, checks }: Pick<ReadyData, 'trip' | 'checks'>
   return [...standard, ...own.map((c) => ({ id: c.id, label: c.label, detail: '', done: c.done, custom: true }))];
 }
 
-export function readiness(data: ReadyData, today: string, now: number): { done: number; total: number } {
-  const items = [...automaticItems(data, today, now), ...manualItems(data)];
+export function readiness(data: ReadyData, today: string, now: number, lastBackupAt: number | null): { done: number; total: number } {
+  const items = [...automaticItems(data, today, now, lastBackupAt), ...manualItems(data)];
   return { done: items.filter((i) => i.done).length, total: items.length };
 }

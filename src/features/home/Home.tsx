@@ -111,8 +111,8 @@ function BorderAhead({ data, today }: { data: TripData; today: string }) {
   );
 }
 
-function Prepare({ data, now, today }: { data: TripData; now: number; today: string }) {
-  const { done, total } = readiness(data, today, now);
+function Prepare({ data, now, today, lastBackupAt }: { data: TripData; now: number; today: string; lastBackupAt: number | null }) {
+  const { done, total } = readiness(data, today, now, lastBackupAt);
   const codes = [...new Set(data.legs.map((l) => l.country))];
   const here = data.legs.find((l) => l.arriveDate <= today && today <= l.departDate)?.country;
   const notes = (code: string) => data.watchOuts.filter((w) => w.scope.id === code || data.legs.some((l) => l.id === w.scope.id && l.country === code)).length;
@@ -165,7 +165,7 @@ export function Home({ data, settings }: { data: TripData; settings: Settings })
     ...(main ? forBooking(main.booking, data.watchOuts, data.legs) : []),
     ...cards.flatMap(({ transfer }) => forTransfer(transfer, data.watchOuts, data.legs, bookings.find((b) => b.id === transfer.anchor.id))),
   ].map((w) => [w.id, w])).values()];
-  const prepare = <Prepare data={data} now={now} today={today} />;
+  const prepare = <Prepare data={data} now={now} today={today} lastBackupAt={settings.lastBackupAt} />;
   const upcoming = tripStatus(trip, today) === 'upcoming';
 
   if (!main) {
