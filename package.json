@@ -7,10 +7,12 @@
     "assets": "node scripts/pack-pdfjs.mjs",
     "dev": "npm run assets && vite",
     "build": "npm run assets && tsc --noEmit && vite build",
+    "mac": "scripts/mac-app.sh",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:offline": "npm run build && playwright test"
+    "test:offline": "npm run build && playwright test",
+    "test:mac": "scripts/mac-test.sh"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "^6.0.0",
