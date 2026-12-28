@@ -7,6 +7,8 @@ the gate, on the platform, or in the border queue. You add your bookings and
 tickets while you are online. After that everything opens offline, because it is
 all stored on your own device. There is no account, no server and no tracking.
 
+**[Open Travel Hub](https://feimma-111.github.io/Travel-Hub/)**
+
 <p>
   <img src="docs/screenshots/now.png" width="250" alt="The Now screen: a yellow sign shows the next train, its time, platform, seat and a Show ticket button">
   <img src="docs/screenshots/bookings.png" width="250" alt="The bookings timeline, grouped by day with a country for each day">
@@ -50,6 +52,20 @@ several columns for planning.
 
 ## Try it
 
+Open **<https://feimma-111.github.io/Travel-Hub/>** and choose **Try a sample trip**.
+
+### Put it on your phone
+
+1. Open the link. On iPhone, use Safari and choose **Share > Add to Home Screen**.
+   On Android, use Chrome and choose **Install app** from the menu.
+2. Open it from the Home Screen, **then** add your trips. On iPhone the installed
+   app does not share data with Safari.
+3. Stay online until the "Saving the app for offline use" message goes.
+4. In **Settings**, check that it says "App opens offline".
+5. Turn on airplane mode, close the app, and open it again to be sure.
+
+### Run it yourself
+
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
@@ -58,18 +74,8 @@ npm run build
 npm run preview
 ```
 
-Open <http://localhost:4173> and choose **Try a sample trip**.
-
-### On your phone
-
-Offline mode needs HTTPS, so put the `dist/` folder on any static host first.
-Only the app's own files go there. Your trips stay on your phone.
-
-1. Open the address. On iPhone, use Safari and choose **Share > Add to Home Screen**.
-2. Open it from the Home Screen, **then** add your trips. On iPhone the installed
-   app does not share data with Safari.
-3. In **Settings**, check that it says "App opens offline".
-4. Turn on airplane mode, close the app, and open it again to be sure.
+Open <http://localhost:4173>. The `dist/` folder also works on any static host.
+Use HTTPS, or offline mode stays off.
 
 ## Good to know
 
@@ -104,6 +110,8 @@ npm run test:offline   # opens the app with no network and no server (needs Chro
 `test:offline` adds a trip, a booking and three files, closes the browser, stops
 the server and starts again offline. It then checks that the booking, both PDFs
 and the QR image really appear.
+
+Every push to `main` runs these tests and publishes the app if they pass.
 
 The design, storage layout and security model are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
