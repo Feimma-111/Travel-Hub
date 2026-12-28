@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { isValidTz } from '../lib/time';
 
+// The security policy blocks eval, so stop Zod from testing for it.
+z.config({ jitless: true });
+
 const id = z.string().min(1);
 const text = z.string().trim().default('');
 const stamp = z.number().int();
@@ -93,7 +96,12 @@ export const attachmentSchema = z.object({
   size: z.number().int().nonnegative(),
   sha256: z.string(),
   category: z.enum(ATTACHMENT_CATEGORIES),
+  tags: z.array(z.string().trim().min(1)).default([]),
+  /** The last time this device really opened the file. null until it has. */
+  checked: z.object({ at: stamp, result: z.enum(['ok', 'missing', 'damaged', 'unreadable']) }).nullable().default(null),
   createdAt: stamp,
+  /** When you last changed its name, type or tags. */
+  updatedAt: stamp.default(0),
 });
 
 const optionalDate = isoDate.nullable().default(null);
@@ -262,6 +270,7 @@ export type BookingType = Booking['type'];
 export type BookingStatus = Booking['status'];
 export type Attachment = z.infer<typeof attachmentSchema>;
 export type AttachmentCategory = Attachment['category'];
+export type FileCheck = NonNullable<Attachment['checked']>;
 export type Transfer = z.infer<typeof transferSchema>;
 export type TransferStep = Transfer['steps'][number];
 export type BorderEntry = z.infer<typeof borderEntrySchema>;

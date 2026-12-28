@@ -1,0 +1,41 @@
+/*
+ * One look for the preview, the printed pages and the saved web page.
+ * Always black on white, and plain CSS so the saved page needs nothing else.
+ */
+.packet {
+  max-width: 48rem;
+  padding: 1.25rem;
+  color: #000;
+  background: #fff;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+  color-scheme: light;
+}
+.packet h1 { margin: 0; font-size: 1.75rem; line-height: 1.15; font-weight: 700; }
+.packet h2 { margin: 1.75rem 0 0; padding-top: 0.5rem; border-top: 3px solid #000; font-size: 1.25rem; font-weight: 700; break-after: avoid; }
+.packet h3 { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.packet p { margin: 0; }
+.packet .item { margin-top: 0.875rem; break-inside: avoid; }
+.packet .together { break-inside: avoid; }
+.packet dl { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 0.125rem 1rem; margin: 0.25rem 0 0; }
+.packet dt { color: #444; }
+.packet dd { margin: 0; font-weight: 600; white-space: pre-line; }
+.packet dd.blank { min-height: 2rem; border-bottom: 1px solid #000; }
+.packet ol { margin: 0.375rem 0 0; padding-left: 1.5rem; list-style: decimal; }
+.packet .first dd { font-size: 1.25rem; line-height: 1.25; }
+.packet .first dt { align-self: center; }
+/* Heading, caption and picture fit on one page together, on A4 and on US Letter. */
+.packet .copies { break-before: page; }
+.packet figure { margin: 1rem 0 0; break-inside: avoid; }
+.packet figure img { display: block; max-width: 100%; max-height: 200mm; border: 1px solid #999; }
+.packet figcaption { margin-bottom: 0.25rem; font-weight: 700; }
+@media (max-width: 26rem) {
+  .packet { padding: 1rem; }
+  .packet dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .packet dd { margin-bottom: 0.375rem; }
+}
+@media print {
+  .packet { max-width: none; padding: 0; font-size: 11pt; }
+}
+@page { margin: 15mm; }

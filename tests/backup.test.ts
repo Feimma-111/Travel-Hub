@@ -17,12 +17,12 @@ const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4 ${text} \u0000\
 const attach = (tripId: string | null, ownerId: string, text: string) =>
   addAttachment({ tripId, ownerType: tripId ? 'booking' : 'document', ownerId, category: 'ticket', name: `${text}.pdf`, data: pdf(text) });
 
-/** Everything on the device except file ids, which a restore renews. */
+/** Everything on the device except file ids and offline checks, which a restore renews. */
 async function snapshot() {
   const out: Record<string, unknown> = {};
   for (const table of db.tables) if (table.name !== 'attachmentBytes') out[table.name] = await table.toArray();
   const files = await db.attachments.orderBy('id').toArray();
-  out.attachments = (await Promise.all(files.map(async ({ id, ...file }) => ({ ...file, bytes: [...new Uint8Array((await db.attachmentBytes.get(id))!.data)] }))))
+  out.attachments = (await Promise.all(files.map(async ({ id, checked: _, ...file }) => ({ ...file, bytes: [...new Uint8Array((await db.attachmentBytes.get(id))!.data)] }))))
     .sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
@@ -63,7 +63,11 @@ describe('a full backup', () => {
     await (await openBackup(file, PASS)).restore();
     const after = await snapshot();
     expect(after).toEqual({ ...before, settings: [{ ...(before.settings as object[])[0], lastBackupAt: createdAt }] });
-    for (const a of await db.attachments.toArray()) expect(await checkAttachment(a)).toBe('ok');
+    for (const a of await db.attachments.toArray()) {
+      expect(await checkAttachment(a)).toBe('ok');
+      // The new device has not opened it yet.
+      expect(a.checked).toBeNull();
+    }
   });
 
   it('shows nothing readable in the file', async () => {

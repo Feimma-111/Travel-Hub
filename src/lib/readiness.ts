@@ -8,10 +8,10 @@ export type ReadyItem = { id: string; label: string; done: boolean; detail: stri
 export type ReadyData = BorderData & { trip: Trip; legs: Leg[]; borderEntries: BorderEntry[]; checks: Check[]; transfers: Transfer[]; watchOuts: WatchOut[] };
 
 /** Only you can know these, so they are ticked by hand. */
-const BY_HAND: [string, string, string][] = [
+const BY_HAND: [key: string, label: string, detail: string, href?: string][] = [
   ['maps', 'Offline maps downloaded', 'Save each city in your map app while you have Wi-Fi.'],
   ['copies', 'Copies of tickets saved outside this app', 'For example in your email or cloud drive.'],
-  ['paper', 'Paper copies printed', 'Passport, first stay and onward ticket.'],
+  ['paper', 'Paper copies printed', 'The emergency packet puts the main facts on a few pages.', '/packet'],
 ];
 
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '));
@@ -25,6 +25,8 @@ export function automaticItems(data: ReadyData, today: string, now: number, last
   const ahead = bookings.filter((b) => isLive(b) && toMs(b.end ?? b.start) > now).sort((a, b) => toMs(a.start) - toMs(b.start));
   const noFile = ahead.filter((b) => !attachments.some((a) => a.ownerId === b.id)).map((b) => b.title);
   const nothing = legs.length === 0 && entries.length === 0;
+  const files = [...attachments, ...data.documentFiles];
+  const unopened = files.filter((f) => f.checked?.result !== 'ok').map((f) => f.name);
   const changed = latest([data.trip, ...bookings, ...attachments, ...entries, ...data.transfers, ...data.watchOuts, ...data.documents, ...data.documentFiles]);
   const still = (countries: string[]) => list([...new Set(countries)]);
 
@@ -45,6 +47,11 @@ export function automaticItems(data: ReadyData, today: string, now: number, last
       detail: bookings.length === 0 ? 'Add your bookings first.' : `Missing: ${list(noFile)}`,
     },
     {
+      id: 'offline', label: 'Every saved file opens offline', href: '/settings/offline',
+      done: files.length > 0 && unopened.length === 0,
+      detail: files.length === 0 ? 'No files yet.' : `Not confirmed: ${list(unopened)}`,
+    },
+    {
       id: 'backup', label: 'Backup made since your last change', href: '/settings/backup',
       done: lastBackupAt !== null && changed <= lastBackupAt,
       detail: lastBackupAt === null ? 'No backup yet.' : `The last one is from ${formatMoment(lastBackupAt)}.`,
@@ -54,13 +61,13 @@ export function automaticItems(data: ReadyData, today: string, now: number, last
 
 export function manualItems({ trip, checks }: Pick<ReadyData, 'trip' | 'checks'>): (ReadyItem & { custom: boolean })[] {
   const saved = new Map(checks.map((c) => [c.id, c]));
-  const standard = BY_HAND.map(([key, label, detail]) => {
+  const standard = BY_HAND.map(([key, label, detail, href]) => {
     const id = `${trip.id}:${key}`;
-    return { id, label, detail, done: saved.get(id)?.done ?? false, custom: false };
+    return { id, label, detail, href, done: saved.get(id)?.done ?? false, custom: false };
   });
   const known = new Set(standard.map((i) => i.id));
   const own = checks.filter((c) => !known.has(c.id)).sort((a, b) => a.createdAt - b.createdAt);
-  return [...standard, ...own.map((c) => ({ id: c.id, label: c.label, detail: '', done: c.done, custom: true }))];
+  return [...standard, ...own.map((c) => ({ id: c.id, label: c.label, detail: '', href: undefined, done: c.done, custom: true }))];
 }
 
 export function readiness(data: ReadyData, today: string, now: number, lastBackupAt: number | null): { done: number; total: number } {

@@ -8,7 +8,7 @@ import { newId } from '../../lib/ids';
 import { automaticItems, manualItems } from '../../lib/readiness';
 import { deviceTz, todayIn } from '../../lib/time';
 import { beforeYouGo } from '../../lib/watchouts';
-import { Button, TextField } from '../../ui/controls';
+import { Button, TextField, buttonClass } from '../../ui/controls';
 import { WatchOutList } from '../../ui/WatchOuts';
 
 export function ChecklistPage({ data, settings }: { data: TripData; settings: Settings }) {
@@ -63,6 +63,7 @@ export function ChecklistPage({ data, settings }: { data: TripData; settings: Se
                   onChange={(e) => saveCheck({ id: i.id, tripId: data.trip.id, label: i.label, done: e.target.checked, createdAt: createdAt(i.id) })} />
                 <span><span className="block font-bold">{i.label}</span>{i.detail && <span className="block text-muted">{i.detail}</span>}</span>
               </label>
+              {i.href && <Link href={i.href} aria-label={`Open: ${i.label}`} className={buttonClass('quiet')}>Open</Link>}
               {i.custom && <Button variant="quiet" aria-label={`Remove ${i.label}`} onClick={() => deleteCheck(i.id)}><Trash2 size={20} aria-hidden /></Button>}
             </li>
           ))}

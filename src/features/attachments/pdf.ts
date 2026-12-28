@@ -55,6 +55,8 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfDocument> {
     if (error instanceof pdfjs.PasswordException) {
       throw new FileError('This PDF needs a password. Save an unlocked copy and add that.');
     }
+    // A viewer that did not load says nothing about the file.
+    if (error instanceof Error && /worker/i.test(error.message)) throw error;
     throw new FileError('This PDF is damaged and will not open. Download it again and retry.');
   }
 }

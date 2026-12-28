@@ -16,7 +16,7 @@ export function ToastHost() {
     return () => clearTimeout(timer);
   }, [message]);
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 print:hidden">
       {message && <p className="rounded-md bg-ink px-4 py-3 font-medium text-surface">{message}</p>}
     </div>
   );

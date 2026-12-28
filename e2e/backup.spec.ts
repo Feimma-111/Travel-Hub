@@ -104,6 +104,10 @@ test('a backup made on one device restores on another, with no network on either
   await b.getByRole('link', { name: 'Show ticket' }).click();
   await expect(b.locator('canvas').first()).toBeVisible();
   await b.getByRole('button', { name: 'Close' }).click();
+  // The new device opens every restored file by itself, without being asked.
+  await b.getByRole('link', { name: 'Files' }).click();
+  await expect(b.getByRole('link', { name: 'Open train-ticket.pdf full screen' })).toBeVisible();
+  await expect(b.getByText('Not checked offline yet')).toBeHidden();
   await b.getByRole('link', { name: 'Border', exact: true }).click();
   await b.getByRole('link', { name: /Passport/ }).first().click();
   await expect(b.getByLabel('Number', { exact: true })).toHaveValue('SAMPLE000');

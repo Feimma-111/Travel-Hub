@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { formatBytes } from '../../lib/files';
 import { readStorageStatus, requestPersistence, type StorageStatus } from '../../lib/storage';
-import { Button } from '../../ui/controls';
+import { Button, buttonClass } from '../../ui/controls';
 
 export function useStorageStatus() {
   const [status, setStatus] = useState<StorageStatus | null>(null);
@@ -41,13 +41,28 @@ export function StorageBanner({ status }: { status: StorageStatus | null }) {
   );
 }
 
-function Row({ ok, title, detail }: { ok: boolean; title: string; detail: string }) {
+export function Row({ ok, title, detail }: { ok: boolean; title: string; detail: ReactNode }) {
   const Icon = ok ? CircleCheck : CircleAlert;
   return (
     <li className="flex items-start gap-3 p-3">
       <Icon size={22} className={`mt-0.5 shrink-0 ${ok ? 'text-ok' : 'text-warn'}`} aria-label={ok ? 'OK' : 'Needs attention'} />
       <span><span className="block font-bold">{title}</span><span className="block text-muted">{detail}</span></span>
     </li>
+  );
+}
+
+/** Whether the app itself opens offline and keeps its data. */
+export function StorageRows({ status }: { status: StorageStatus }) {
+  return (
+    <>
+      {!status.secure && <Row ok={false} title="Offline mode is off" detail="This page was not opened over HTTPS, so the browser will not save it for offline use." />}
+      <Row ok={status.shellCached} title={status.shellCached ? 'App opens offline' : 'App is not saved for offline use yet'}
+        detail={status.shellCached ? 'All app files are saved on this device.' : 'Stay online for a moment, then reopen the app.'} />
+      {status.macApp ? <Row ok title="Stored on this Mac" detail="macOS leaves it alone unless the disk is almost full, so keep a backup too." /> : <Row ok={status.persisted === true} title={status.persisted ? 'Data is protected' : 'Data is not protected'}
+        detail={status.persisted ? 'The browser will not clear it to free up space.' : 'The browser may clear it if space runs low. Installing the app usually fixes this.'} />}
+      <Row ok={status.installed} title={status.installed ? 'Installed' : 'Not installed'}
+        detail={status.installed ? 'Running as an app.' : status.ios ? 'In Safari, tap Share, then Add to Home Screen.' : 'Use Install in your browser’s menu.'} />
+    </>
   );
 }
 
@@ -59,13 +74,7 @@ export function StoragePanel({ status, refresh }: { status: StorageStatus | null
     <section className="space-y-3">
       <h2 className="text-lg font-bold">Offline and storage</h2>
       <ul className="divide-y divide-line rounded-md border border-line bg-surface">
-        {!status.secure && <Row ok={false} title="Offline mode is off" detail="This page was not opened over HTTPS, so the browser will not save it for offline use." />}
-        <Row ok={status.shellCached} title={status.shellCached ? 'App opens offline' : 'App is not saved for offline use yet'}
-          detail={status.shellCached ? 'All app files are saved on this device.' : 'Stay online for a moment, then reopen the app.'} />
-        {status.macApp ? <Row ok title="Stored on this Mac" detail="macOS leaves it alone unless the disk is almost full, so keep a backup too." /> : <Row ok={status.persisted === true} title={status.persisted ? 'Data is protected' : 'Data is not protected'}
-          detail={status.persisted ? 'The browser will not clear it to free up space.' : 'The browser may clear it if space runs low. Installing the app usually fixes this.'} />}
-        <Row ok={status.installed} title={status.installed ? 'Installed' : 'Not installed'}
-          detail={status.installed ? 'Running as an app.' : status.ios ? 'In Safari, tap Share, then Add to Home Screen.' : 'Use Install in your browser’s menu.'} />
+        <StorageRows status={status} />
         {status.usage !== null && status.quota !== null && (
           <li className="p-3">
             <p className="font-bold">{formatBytes(status.usage)} used of about {formatBytes(status.quota)}</p>
@@ -75,6 +84,7 @@ export function StoragePanel({ status, refresh }: { status: StorageStatus | null
           </li>
         )}
       </ul>
+      <Link href="/settings/offline" className={buttonClass('primary')}>Check that everything opens offline</Link>
       {status.persisted === false && !status.macApp && (
         <>
           <Button onClick={async () => { await requestPersistence(); await refresh(); setAsked(true); }}>Ask the browser to protect data</Button>

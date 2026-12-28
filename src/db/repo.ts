@@ -17,6 +17,7 @@ import {
   type BorderEntry,
   type Check,
   type CountryInfo,
+  type FileCheck,
   type Leg,
   type Settings,
   type Transfer,
@@ -201,8 +202,28 @@ export async function addAttachment(
     await deleteAttachment(attachment.id);
     throw new FileError('The file did not save correctly. Try adding it again.');
   }
+  await recordFileCheck(attachment.id, 'ok');
   return attachment;
 }
+
+export const recordFileCheck = (id: string, result: FileCheck['result']) =>
+  db.attachments.update(id, { checked: { at: Date.now(), result } });
+
+/** One tag per word or phrase, in the order typed. "Visa" and "visa" are the same tag. */
+export function parseTags(typed: string): string[] {
+  const tags = new Map<string, string>();
+  for (const part of typed.split(/[,\n]/)) {
+    const tag = part.trim().replace(/^#+\s*/, '');
+    if (tag && !tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
+  }
+  return [...tags.values()];
+}
+
+export const saveFileDetails = (id: string, details: Pick<Attachment, 'name' | 'category' | 'tags'>) =>
+  db.transaction('rw', db.attachments, async () => {
+    const file = await db.attachments.get(id);
+    if (file) await db.attachments.put(attachmentSchema.parse({ ...file, ...details, name: details.name.trim(), updatedAt: Date.now() }));
+  });
 
 export async function checkAttachment(attachment: Attachment): Promise<'ok' | 'missing' | 'damaged'> {
   const stored = await db.attachmentBytes.get(attachment.id);

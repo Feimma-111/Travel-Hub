@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useLocation } from 'wouter';
 import { Minus, Plus, X } from 'lucide-react';
 import { db } from '../../db/db';
-import { checkAttachment } from '../../db/repo';
+import { checkAttachment, recordFileCheck } from '../../db/repo';
 import type { Attachment } from '../../db/schema';
 import { FileError } from '../../lib/files';
 import { useWakeLock } from '../../lib/hooks';
@@ -101,7 +101,10 @@ export function Viewer({ attachmentId, onClose }: { attachmentId: string; onClos
         if (live) setReference(booking?.reference ?? '');
       }
       const state = await checkAttachment(found);
-      if (state !== 'ok') throw new FileError(`The saved copy is ${state}. Delete it and add the file again.`);
+      if (state !== 'ok') {
+        await recordFileCheck(found.id, state);
+        throw new FileError(`The saved copy is ${state}. Delete it and add the file again.`);
+      }
       const { data } = (await db.attachmentBytes.get(found.id))!;
       if (found.mime === 'application/pdf') {
         const { openPdf } = await import('./pdf');

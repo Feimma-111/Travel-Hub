@@ -46,6 +46,12 @@ export class TravelDb extends Dexie {
           if (b.to) b.to.coords ??= '';
         });
       });
+    this.version(3).stores({}).upgrade((tx) =>
+      tx.table<Attachment>('attachments').toCollection().modify((a) => {
+        a.tags ??= [];
+        a.checked ??= null;
+        a.updatedAt ??= 0;
+      }));
   }
 }
 

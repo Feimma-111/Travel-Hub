@@ -126,7 +126,8 @@ async function restore(createdAt: number, tables: Tables, readFile: (index: numb
       await db.attachmentBytes.put({ id, data: await readFile(index) });
       onProgress('restoring', index + 1, tables.attachments.length);
     }
-    const attachments = tables.attachments.map((a, i) => ({ ...a, id: staged[i]! }));
+    // Whether a file opens was true for the old device. This one checks again.
+    const attachments = tables.attachments.map((a, i) => ({ ...a, id: staged[i]!, checked: null }));
     await db.transaction('rw', db.tables, async () => {
       if ((await db.attachmentBytes.where('id').anyOf(staged).count()) !== staged.length) throw new Error('Some files did not save.');
       const kept = new Set(staged);

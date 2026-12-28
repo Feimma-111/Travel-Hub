@@ -33,7 +33,8 @@ it('keeps every trip, booking and file when an installed app updates from versio
 
   const db = new TravelDb('upgrade-test');
   await db.open();
-  expect(db.verno).toBe(2);
+  expect(db.verno).toBe(3);
+  expect(await db.attachments.get('a1')).toMatchObject({ ownerId: 'b1', tags: [], checked: null, updatedAt: 0 });
   expect(await db.trips.get('t1')).toEqual({ id: 't1', title: 'Trip', noSheet: [] });
   const [b1, b2] = await db.bookings.orderBy('id').toArray();
   expect(b1).toEqual({ ...oldBooking, from: { ...oldBooking.from, coords: '' }, to: { ...oldBooking.to, coords: '' } });

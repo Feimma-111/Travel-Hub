@@ -1,5 +1,5 @@
 import { Link } from 'wouter';
-import { ChevronRight, FileText, ListChecks, Plus, Route, Stamp } from 'lucide-react';
+import { ChevronRight, FileText, ListChecks, Plus, Route, Stamp, Printer } from 'lucide-react';
 import type { Settings, Transfer } from '../../db/schema';
 import { useNow, type TripData } from '../../lib/hooks';
 import { findAlerts } from '../../lib/alerts';
@@ -125,6 +125,13 @@ function Prepare({ data, now, today, lastBackupAt }: { data: TripData; now: numb
           <Link href="/checklist" className={row}>
             <ListChecks size={24} className="shrink-0" aria-hidden />
             <span className="min-w-0 flex-1"><span className="block font-bold">Before you go</span><span className={`block text-sm ${done === total ? 'text-ok' : 'text-muted'}`}>{done} of {total} ready</span></span>
+            <ChevronRight size={20} className="shrink-0" aria-hidden />
+          </Link>
+        </li>
+        <li>
+          <Link href="/packet" className={row}>
+            <Printer size={24} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1"><span className="block font-bold">Emergency packet</span><span className="block text-sm text-muted">Print or save it in case your phone is lost</span></span>
             <ChevronRight size={20} className="shrink-0" aria-hidden />
           </Link>
         </li>

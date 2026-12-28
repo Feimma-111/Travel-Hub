@@ -3,6 +3,8 @@ import { Link, Redirect, Route, Router, Switch, useLocation, useRoute } from 'wo
 import { useHashLocation } from 'wouter/use-hash-location';
 import { ChevronDown, Clock, FolderOpen, House, ListOrdered, Plus, Settings2, Stamp, type LucideIcon } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db/db';
 import { updateSettings } from './db/repo';
 import { BOOKING_TYPES, DOCUMENT_KINDS, type BookingType, type DocumentKind, type Settings, type Transfer, type WatchOut } from './db/schema';
 import { useCurrentTrip, useSettings, type TripData } from './lib/hooks';
@@ -11,7 +13,8 @@ import { isMacApp, type StorageStatus } from './lib/storage';
 import { followSystemTheme } from './lib/theme';
 import { BackupPage } from './features/backup/BackupPage';
 import { RestorePage } from './features/backup/RestorePage';
-import { FilesPage } from './features/attachments/Attachments';
+import { confirmNewFiles } from './features/attachments/confirm';
+import { VaultPage } from './features/attachments/VaultPage';
 import { Viewer } from './features/attachments/Viewer';
 import { BookingDetail } from './features/bookings/BookingDetail';
 import { BookingForm, TypePicker } from './features/bookings/BookingForm';
@@ -24,8 +27,10 @@ import { ChecklistPage } from './features/checklist/ChecklistPage';
 import { CountryEdit, CountryPage } from './features/countries/CountryPage';
 import { WatchOutForm } from './features/countries/WatchOutForm';
 import { Home } from './features/home/Home';
+import { OfflinePage } from './features/settings/OfflinePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { StorageBanner, useStorageStatus } from './features/settings/StoragePanel';
+import { PacketPage } from './features/packet/PacketPage';
 import { ShowDriver } from './features/transfers/ShowDriver';
 import { TransferDetail } from './features/transfers/TransferDetail';
 import { TransferForm } from './features/transfers/TransferForm';
@@ -158,6 +163,13 @@ function Shell({ settings }: { settings: Settings }) {
   const [showing, shown] = useRoute('/driver/:kind/:id');
   const [path] = useLocation();
   useScrollPosition(path);
+  const unchecked = useLiveQuery(() => db.attachments.filter((a) => !a.checked).count());
+  useEffect(() => {
+    if (!unchecked) return;
+    // Let the first screen appear before opening files in the background.
+    const timer = setTimeout(() => void confirmNewFiles(), 1500);
+    return () => clearTimeout(timer);
+  }, [unchecked]);
 
   if (viewing) return <Viewer key={view.id} attachmentId={view.id} />;
   if (showing) return <ShowDriver key={shown.id} kind={shown.kind} id={shown.id} />;
@@ -165,8 +177,8 @@ function Shell({ settings }: { settings: Settings }) {
   const withTrip = (render: (data: TripData) => ReactNode) => (data ? render(data) : data === null ? <Welcome /> : null);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
-      <aside className="hidden bg-bar text-on-bar lg:block">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block!">
+      <aside className="hidden bg-bar text-on-bar lg:block print:hidden!">
         <div className="sticky top-0 flex h-dvh flex-col gap-6 overflow-y-auto p-4">
           <p className="px-3 pt-2 text-xl font-bold">Travel Hub</p>
           <nav aria-label="Main">
@@ -180,7 +192,7 @@ function Shell({ settings }: { settings: Settings }) {
       </aside>
 
       <div className="min-w-0">
-        <header className="pad-top sticky top-0 z-20 bg-bar text-on-bar lg:static">
+        <header className="pad-top sticky top-0 z-20 bg-bar text-on-bar lg:static print:hidden">
           <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-1.5">
             <Link href="/trips" aria-label={data ? `Trip: ${data.trip.title}. Switch trip` : 'Trips'} className="flex min-h-11 min-w-0 items-center gap-1.5 text-lg font-bold lg:pointer-events-none" >
               <span className="truncate">{data?.trip.title ?? 'Travel Hub'}</span>
@@ -189,16 +201,18 @@ function Shell({ settings }: { settings: Settings }) {
             {data && <HomeTimeToggle settings={settings} />}
           </div>
         </header>
-        {!isMacApp() && <UpdateNotice />}
-        <SavingNotice status={status} />
-        {path === '/' && <StorageBanner status={status} />}
-        <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-12">
+        <div className="print:hidden">
+          {!isMacApp() && <UpdateNotice />}
+          <SavingNotice status={status} />
+          {path === '/' && <StorageBanner status={status} />}
+        </div>
+        <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-12 print:max-w-none print:p-0!">
           <Switch>
             <Route path="/">{withTrip((d) => <Home data={d} settings={settings} />)}</Route>
             <Route path="/trips"><TripsPage currentId={data?.trip.id} /></Route>
             <Route path="/trips/new"><TripForm settings={settings} /></Route>
             <Route path="/trips/:id/edit">{({ id }) => <EditTrip tripId={id} settings={settings} />}</Route>
-            <Route path="/files">{withTrip((d) => <FilesPage key={d.trip.id} data={d} />)}</Route>
+            <Route path="/files/:id?">{({ id }) => withTrip((d) => <VaultPage key={d.trip.id} data={d} selectedId={id} />)}</Route>
             <Route path="/border">{withTrip((d) => <BorderPage data={d} />)}</Route>
             <Route path="/border/new/:legId?">{({ legId }) => withTrip((d) => <EntryForm key={legId ?? 'blank'} legId={legId} data={d} />)}</Route>
             <Route path="/border/:id/:edit?">{({ id, edit }) => withTrip((d) => {
@@ -221,6 +235,8 @@ function Shell({ settings }: { settings: Settings }) {
             })}</Route>
             <Route path="/checklist">{withTrip((d) => <ChecklistPage key={d.trip.id} data={d} settings={settings} />)}</Route>
             <Route path="/settings"><SettingsPage settings={settings} status={status} refresh={refresh} /></Route>
+            <Route path="/settings/offline"><OfflinePage settings={settings} status={status} refresh={refresh} /></Route>
+            <Route path="/packet">{withTrip((d) => <PacketPage key={d.trip.id} data={d} />)}</Route>
             <Route path="/settings/backup"><BackupPage /></Route>
             <Route path="/settings/restore"><RestorePage /></Route>
             <Route path="/bookings/*?">{withTrip((d) => <Bookings data={d} settings={settings} />)}</Route>
@@ -229,7 +245,7 @@ function Shell({ settings }: { settings: Settings }) {
         </main>
       </div>
 
-      <nav aria-label="Main" className="pad-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface lg:hidden">
+      <nav aria-label="Main" className="pad-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface lg:hidden print:hidden">
         <Tabs className="grid grid-cols-5" itemClass={(on) => `flex min-h-16 flex-col items-center justify-center gap-0.5 border-t-4 text-sm font-semibold ${on ? 'border-ink text-ink' : 'border-transparent text-muted'}`} />
       </nav>
     </div>
