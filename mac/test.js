@@ -51,6 +51,11 @@ if (step === 'first') {
   (await wait('a map link', () => document.querySelector('a[href^="https://"][target="_blank"]'))).click();
   go('/');
   await ticketDraws();
+  go('/packet');
+  (await wait('All files', () => [...document.querySelectorAll('label')].find((l) => l.innerText.trim() === 'All files'))).click();
+  await wait('the ticket in the packet', () => document.querySelector('.packet figure img')?.complete);
+  await press('Print or save as PDF');
+  await new Promise((r) => setTimeout(r, 3000));
   go('/settings/backup');
   await type('Passphrase', PASS);
   await type('Type it again', PASS);

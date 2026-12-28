@@ -36,6 +36,13 @@ final class SiteFiles: NSObject, WKURLSchemeHandler {
   func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+/// Hears window.print() from the page.
+final class PrintRequests: NSObject, WKScriptMessageHandler {
+  private let run: @MainActor () -> Void
+  init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { run() }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
   private(set) var window: NSWindow!
   private(set) var webView: WKWebView!
@@ -46,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let setup = WKWebViewConfiguration()
     setup.setURLSchemeHandler(SiteFiles(), forURLScheme: Site.scheme)
     keepUnusedData(in: setup.websiteDataStore)
+    // Mac web views ignore window.print(), so pass it on to the app.
+    setup.userContentController.add(PrintRequests { [weak self] in self?.printPage() }, name: "print")
+    setup.userContentController.addUserScript(WKUserScript(
+      source: "window.print = () => window.webkit.messageHandlers.print.postMessage(null);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     #if TESTING
     Test.shared.prepare(setup)
     #endif
@@ -156,6 +167,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     warn("The file was not saved.", error.localizedDescription)
   }
 
+  // MARK: Printing
+
+  @objc private func printPage() {
+    let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+    for side in [\NSPrintInfo.topMargin, \.bottomMargin, \.leftMargin, \.rightMargin] { info[keyPath: side] = 42 }
+    info.isVerticallyCentered = false
+    #if TESTING
+    info.jobDisposition = .save
+    info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = Test.shared.folder.appendingPathComponent("printed.pdf")
+    #endif
+    let job = webView.printOperation(with: info)
+    #if TESTING
+    job.showsPrintPanel = false
+    job.showsProgressPanel = false
+    #endif
+    job.jobTitle = webView.title
+    // Without a size, the pages come out empty.
+    job.view?.frame = webView.bounds
+    job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+  }
+
   private func warn(_ title: String, _ detail: String) {
     let alert = NSAlert()
     alert.messageText = title
@@ -190,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       [("Hide Travel Hub", #selector(NSApplication.hide(_:)), "h"), ("Show All", #selector(NSApplication.unhideAllApplications(_:)), "")],
       [("Quit Travel Hub", #selector(NSApplication.terminate(_:)), "q")],
     ]))
+    bar.addItem(menu("File", [[("Print…", #selector(printPage), "p")]]))
     bar.addItem(menu("Edit", [
       [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z")],
       [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),

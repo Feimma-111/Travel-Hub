@@ -10,6 +10,7 @@ MAC_APP_ID=io.github.feimma-111.travel-hub.test MAC_APP_NAME="Travel Hub Test" M
 RUN="$TEST_FOLDER/Travel Hub Test.app/Contents/MacOS/TravelHub"
 
 TEST_STEP=first "$RUN"
+[ -s "$TEST_FOLDER/printed.pdf" ] || { echo "The packet did not print." >&2; exit 1; }
 TEST_STEP=again "$RUN"
 cp "${BACKUP:-$(ls "$TEST_FOLDER"/travel-hub-*.travelvault | head -1)}" "$TEST_FOLDER/in.travelvault"
 TEST_STEP=restore "$RUN"
