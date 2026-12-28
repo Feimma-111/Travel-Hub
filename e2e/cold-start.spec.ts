@@ -6,20 +6,23 @@ import { chromium, expect, test, type BrowserContext, type Page } from '@playwri
 import { policyPdf, qrPng, ticketPdf } from './files';
 
 const PORT = 4179;
-const URL_ = `http://localhost:${PORT}/`;
+/** Set TRAVEL_HUB_URL to test a published copy instead of the local build. */
+const LIVE = process.env.TRAVEL_HUB_URL;
+const URL_ = LIVE ?? `http://localhost:${PORT}/`;
 
 let profile: string;
-let server: ChildProcess;
+let server: ChildProcess | undefined;
 
 test.beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'travel-hub-'));
+  if (LIVE) return;
   // Vite allows one preview per project, so a preview left open would block this one.
   const args = ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'];
   server = spawn('node', args, { stdio: 'ignore' });
   await expect.poll(() => fetch(URL_).then((r) => r.ok, () => false), { timeout: 15_000 }).toBe(true);
 });
 test.afterAll(async () => {
-  server.kill();
+  server?.kill();
   await rm(profile, { recursive: true, force: true });
 });
 
@@ -92,8 +95,8 @@ test('everything opens after a cold start with no network and no server', async 
 
   // Close the app completely, stop the server, and cut the network.
   await context.close();
-  server.kill();
-  await expect.poll(() => fetch(URL_).then(() => 'up', () => 'down')).toBe('down');
+  server?.kill();
+  if (!LIVE) await expect.poll(() => fetch(URL_).then(() => 'up', () => 'down')).toBe('down');
   [context, page, errors] = await open();
   await context.setOffline(true);
 
