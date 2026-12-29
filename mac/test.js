@@ -12,7 +12,7 @@ const text = (t) => wait(t, () => document.body.innerText.includes(t));
 const press = async (t) => (await wait(t, () => [...document.querySelectorAll('a, button')].find((e) => e.checkVisibility() && (e.innerText.trim() === t || e.getAttribute('aria-label') === t)))).click();
 const type = async (label, value) => {
   const field = await wait(label, () => [...document.querySelectorAll('label')].find((l) => l.innerText.trim() === label)?.control);
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value);
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
   field.dispatchEvent(new Event('input', { bubbles: true }));
 };
 const give = async (testId, name, bytes) => {
@@ -84,6 +84,33 @@ if (step === 'first') {
   await press('Replace');
   await text('Restored 1 trip');
   await ticketDraws();
+} else if (step === 'ai') {
+  // The app asks Ollama from its native side. See mac/fake-ollama.mjs.
+  go('/settings/ai');
+  if (document.body.innerText.includes('Let Ollama answer this app')) throw new Error('Asks for a step the Mac app does not need');
+  await text('Off. Nothing is contacted.');
+  document.querySelector('[role="switch"]').click();
+  await type('Address', '[::1]');
+  await press('Test and look again');
+  await text('sample-model, answered in');
+  go('/bookings/paste/booking');
+  await type('Text', 'NEVER-ENDING');
+  await press('Read it');
+  await text('Reading your text');
+  await press('Stop');
+  await type('Text', 'Order SMPL55. SR 99 from Budapest-Keleti to Wien Hbf, 4 May 2027 at 09:40');
+  await press('Read it');
+  // It has to arrive piece by piece.
+  await wait('a value while it is still writing', () => [...document.querySelectorAll('form li')].some((e) => e.innerText === 'SMPL55'));
+  await text('Check this booking');
+  await press('Skip this one');
+  // Only Ollama's own addresses are passed on, and never a redirect.
+  const at = (path, base) => fetch(`/ollama${path}?at=${encodeURIComponent(base)}`).then((r) => r.status, () => 'refused');
+  const answers = await Promise.all([
+    at('/api/version', 'http://[::1]:11434'), at('/api/delete', 'http://[::1]:11434'), at('/api/tags', 'http://[::1]:80'),
+    at('/api/tags', 'https://example.com'), at('/api/tags', 'file:///etc/hosts'), at('/api/tags', 'https://ts.net.example.com'),
+  ]);
+  if (answers.join() !== '302,refused,refused,refused,refused,refused') throw new Error(`Passes on too much: ${answers}`);
 }
 if (problems.length > 0) throw new Error(`Blocked: ${problems}`);
 return JSON.stringify({ persisted: await navigator.storage.persisted(), ...(await navigator.storage.estimate()) });

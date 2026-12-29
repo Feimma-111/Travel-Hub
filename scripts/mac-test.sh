@@ -14,4 +14,10 @@ TEST_STEP=first "$RUN"
 TEST_STEP=again "$RUN"
 cp "${BACKUP:-$(ls "$TEST_FOLDER"/travel-hub-*.travelvault | head -1)}" "$TEST_FOLDER/in.travelvault"
 TEST_STEP=restore "$RUN"
+node mac/fake-ollama.mjs "$TEST_FOLDER/ollama.log" &
+FAKE=$!
+trap 'kill $FAKE' EXIT
+sleep 1
+TEST_STEP=ai "$RUN"
+[ "$(sort "$TEST_FOLDER/ollama.log" | tr '\n' ' ')" = "asked stopped " ] || { echo "Unexpected traffic:" >&2; cat "$TEST_FOLDER/ollama.log" >&2; exit 1; }
 echo "Pictures of each step: $TEST_FOLDER"

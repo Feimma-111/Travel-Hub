@@ -18,8 +18,11 @@ final class SiteFiles: NSObject, WKURLSchemeHandler {
     "woff2": "font/woff2", "png": "image/png", "svg": "image/svg+xml",
   ]
 
+  private let ollama = OllamaRelay()
+
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     let url = task.request.url!
+    if url.path.hasPrefix("/ollama/") { return ollama.start(task) }
     let path = url.path.isEmpty || url.path == "/" ? "/index.html" : url.path
     let file = Site.folder.appendingPathComponent(path).standardizedFileURL
     let data = file.path.hasPrefix(Site.folder.path + "/") ? try? Data(contentsOf: file) : nil
@@ -33,7 +36,71 @@ final class SiteFiles: NSObject, WKURLSchemeHandler {
     task.didFinish()
   }
 
-  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { ollama.stop(task) }
+}
+
+/// Passes the page's questions on to Ollama, and the answers back as they are written.
+/// Ollama refuses pages it does not know. Asked from here, it needs no setup.
+///   travelhub://app/ollama/api/chat?at=http://127.0.0.1:11434
+final class OllamaRelay: NSObject, URLSessionDataDelegate {
+  private lazy var session: URLSession = {
+    let setup = URLSessionConfiguration.ephemeral
+    // Loading a model can take minutes. The page has its own, shorter limits.
+    setup.timeoutIntervalForRequest = 300
+    setup.connectionProxyDictionary = [:]
+    return URLSession(configuration: setup, delegate: self, delegateQueue: .main)
+  }()
+  private var running: [Int: (page: WKURLSchemeTask, request: URLSessionDataTask)] = [:]
+
+  /// The same limits as the page's own security policy: Ollama's port, or a private Tailscale address.
+  static func target(_ url: URL) -> URL? {
+    let path = String(url.path.dropFirst("/ollama".count))
+    guard ["/api/tags", "/api/version", "/api/chat"].contains(path),
+          let at = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "at" })?.value,
+          let base = URL(string: at), let host = base.host, ["http", "https"].contains(base.scheme),
+          base.port == 11434 || (base.scheme == "https" && host.hasSuffix(".ts.net")) else { return nil }
+    return URL(string: path, relativeTo: base)?.absoluteURL
+  }
+
+  func start(_ page: WKURLSchemeTask) {
+    guard let target = Self.target(page.request.url!) else { return page.didFailWithError(URLError(.unsupportedURL)) }
+    var request = URLRequest(url: target)
+    request.httpMethod = page.request.httpMethod
+    request.httpBody = page.request.httpBody
+    if request.httpBody != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+    let task = session.dataTask(with: request)
+    running[task.taskIdentifier] = (page, task)
+    task.resume()
+  }
+
+  /// The page gave up. WebKit forbids answering it after this.
+  func stop(_ page: WKURLSchemeTask) {
+    for (id, pair) in running where pair.page === page {
+      running[id] = nil
+      pair.request.cancel()
+    }
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+    guard let page = running[dataTask.taskIdentifier]?.page, let http = response as? HTTPURLResponse else { return completionHandler(.cancel) }
+    let headers = ["Content-Type": http.value(forHTTPHeaderField: "Content-Type") ?? "application/json", "Cache-Control": "no-store"]
+    page.didReceive(HTTPURLResponse(url: page.request.url!, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)!)
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    running[dataTask.taskIdentifier]?.page.didReceive(data)
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    guard let page = running.removeValue(forKey: task.taskIdentifier)?.page else { return }
+    if let error { page.didFailWithError(error) } else { page.didFinish() }
+  }
+
+  /// Never follow a redirect: it could lead out of your own network.
+  func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    completionHandler(nil)
+  }
 }
 
 /// Hears window.print() from the page.
