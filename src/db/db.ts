@@ -52,6 +52,12 @@ export class TravelDb extends Dexie {
         a.checked ??= null;
         a.updatedAt ??= 0;
       }));
+    this.version(4).stores({}).upgrade(async (tx) => {
+      await tx.table<Transfer>('transfers').toCollection().modify((t) => {
+        t.driver = { ...t.driver, extra: t.driver.extra ?? '', extraMeaning: t.driver.extraMeaning ?? '', aiDraft: t.driver.aiDraft ?? false };
+      });
+      await tx.table<WatchOut>('watchOuts').toCollection().modify((w) => { w.aiDraft ??= false; });
+    });
   }
 }
 

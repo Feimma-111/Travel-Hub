@@ -11,6 +11,10 @@ import { useCurrentTrip, useSettings, type TripData } from './lib/hooks';
 import { zoneCity } from './lib/time';
 import { isMacApp, type StorageStatus } from './lib/storage';
 import { followSystemTheme } from './lib/theme';
+import { AiPage } from './features/ai/AiPage';
+import { PastePage } from './features/ai/PastePage';
+import type { PasteKind } from './features/ai/PasteLink';
+import { useAiDetection } from './features/ai/useAi';
 import { BackupPage } from './features/backup/BackupPage';
 import { RestorePage } from './features/backup/RestorePage';
 import { confirmNewFiles } from './features/attachments/confirm';
@@ -106,8 +110,10 @@ function Bookings({ data, settings }: { data: TripData; settings: Settings }) {
 
   const transfer = first === 'transfer' ? data.transfers.find((t) => t.id === second) : undefined;
 
+  const pasting = ['booking', 'directions', 'tips'].includes(second ?? '') ? (second as PasteKind) : 'booking';
   let pane: ReactNode = null;
-  if (first === 'transfer' && second === 'new') {
+  if (first === 'paste') pane = <PastePage kind={pasting} data={data} />;
+  else if (first === 'transfer' && second === 'new') {
     const anchor = { kind: third ?? 'none', id: fourth ?? '' } as Transfer['anchor'];
     pane = <TransferForm key={`${third}:${fourth}`} anchor={anchor} data={data} />;
   } else if (transfer) {
@@ -163,6 +169,7 @@ function Shell({ settings }: { settings: Settings }) {
   const [showing, shown] = useRoute('/driver/:kind/:id');
   const [path] = useLocation();
   useScrollPosition(path);
+  useAiDetection(settings.ai);
   const unchecked = useLiveQuery(() => db.attachments.filter((a) => !a.checked).count());
   useEffect(() => {
     if (!unchecked) return;
@@ -237,6 +244,7 @@ function Shell({ settings }: { settings: Settings }) {
             <Route path="/settings"><SettingsPage settings={settings} status={status} refresh={refresh} /></Route>
             <Route path="/settings/offline"><OfflinePage settings={settings} status={status} refresh={refresh} /></Route>
             <Route path="/packet">{withTrip((d) => <PacketPage key={d.trip.id} data={d} />)}</Route>
+            <Route path="/settings/ai"><AiPage settings={settings} /></Route>
             <Route path="/settings/backup"><BackupPage /></Route>
             <Route path="/settings/restore"><RestorePage /></Route>
             <Route path="/bookings/*?">{withTrip((d) => <Bookings data={d} settings={settings} />)}</Route>

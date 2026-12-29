@@ -88,6 +88,17 @@ describe('a full backup', () => {
     expect(await getSettings()).toMatchObject({ currentTripId: 't1', handOverEntryId: null });
   });
 
+  it('keeps this device’s own AI settings, because the other computer may not exist here', async () => {
+    await fill();
+    await updateSettings({ ai: { ...(await getSettings()).ai, mode: 'auto', pcUrl: 'studio.example.ts.net', known: ['https://studio.example.ts.net'] } });
+    const { file } = await createBackup(PASS);
+    await db.delete();
+    await db.open();
+    await (await openBackup(file, PASS)).restore();
+    expect((await getSettings()).ai).toMatchObject({ mode: 'off', pcUrl: '', known: [] });
+    expect((await getSettings()).theme).toBe('dark');
+  });
+
   it('backs up the rest when one file is already broken, and names it', async () => {
     await fill();
     const scan = (await db.attachments.toArray()).find((a) => a.name === 'scan.pdf')!;

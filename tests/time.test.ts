@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { zoneAfterCountryChange } from '../src/lib/places';
 import {
   clockChangeIssue, daysBetween, formatDuration, fromMs, homeTime, offsetLabel, toMs, zoneCity,
 } from '../src/lib/time';
@@ -60,4 +61,14 @@ describe('formatting', () => {
     expect(daysBetween('2026-02-27', '2026-03-02')).toBe(3);
     expect(zoneCity('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
   });
+});
+
+it('fills in the time zone of a country only when there is no choice to make', () => {
+  expect(zoneAfterCountryChange('HU', '')).toBe('Europe/Budapest');
+  // Two zones that always show the same time.
+  expect(zoneAfterCountryChange('DE', '')).toBe('Europe/Berlin');
+  // Madrid and the Canary Islands, or New York and Honolulu.
+  expect(zoneAfterCountryChange('ES', '')).toBe('');
+  expect(zoneAfterCountryChange('US', '')).toBe('');
+  expect(zoneAfterCountryChange('US', 'America/Chicago')).toBe('America/Chicago');
 });

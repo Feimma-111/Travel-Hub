@@ -1,5 +1,5 @@
 import {
-  bookingSchema, borderEntrySchema, documentSchema, legSchema, transferSchema, watchOutSchema,
+  bookingSchema, borderEntrySchema, documentSchema, legSchema, transferSchema, tripSchema, watchOutSchema,
   type Booking, type BorderEntry, type Leg, type Limits, type Place, type Transfer, type TransferStep, type TravelerDocument, type WatchOut,
 } from '../src/db/schema';
 
@@ -57,3 +57,13 @@ export const doc = (kind: TravelerDocument['kind'], extra: Partial<TravelerDocum
 
 export const watchOut = (id: string, scope: WatchOut['scope'], extra: Partial<WatchOut> = {}): WatchOut =>
   watchOutSchema.parse({ id, tripId: 't1', scope, title: id, category: 'transit', severity: 'critical', phase: 'transit', ...stamps, ...extra });
+
+/** The trip that the messages in tests/samples.ts belong to. */
+export const aiTrip = {
+  trip: tripSchema.parse({ id: 't1', title: 'Spring', startDate: '2027-05-01', endDate: '2027-05-09', ...stamps }),
+  legs: [
+    legSchema.parse({ id: 'l1', tripId: 't1', country: 'HU', city: 'Budapest', arriveDate: '2027-05-01', departDate: '2027-05-04', tz: 'Europe/Budapest' }),
+    legSchema.parse({ id: 'l2', tripId: 't1', country: 'AT', city: 'Vienna', arriveDate: '2027-05-04', departDate: '2027-05-09', tz: 'Europe/Vienna' }),
+  ],
+  bookings: [] as Booking[],
+};

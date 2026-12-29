@@ -34,5 +34,14 @@ export function zonesFor(country: string): string[] {
 export function zoneAfterCountryChange(country: string, current: string): string {
   const zones = zonesFor(country);
   if (zones.length === 0 || zones.includes(current)) return current;
-  return zones.length === 1 ? zones[0]! : '';
+  return zones.every((z) => sameClock(z, zones[0]!)) ? zones[0]! : '';
 }
+
+/** Germany lists Berlin and Büsingen, which always show the same time. Checked month by month for the next two years. */
+function sameClock(a: string, b: string): boolean {
+  if (a === b) return true;
+  const now = Date.now();
+  return Array.from({ length: 24 }, (_, i) => now + i * 30.5 * 86_400_000).every((at) => offsetAt(a, at) === offsetAt(b, at));
+}
+const offsetAt = (tz: string, at: number) =>
+  new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value;

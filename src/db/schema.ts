@@ -146,7 +146,13 @@ export const transferSchema = z.object({
   }),
   planB: z.object({ route: text, taxiStand: text, taxiFare: text, rideshare: text }),
   /** What the driver sees, in their own language. */
-  driver: z.object({ lang: text, phrase: text, name: text, address: text }),
+  driver: z.object({
+    lang: text, phrase: text, name: text, address: text,
+    /** One more line for the driver, and what it means in your own language. */
+    extra: text, extraMeaning: text,
+    /** The extra line was written by AI and nobody has checked it yet. */
+    aiDraft: z.boolean().default(false),
+  }),
   createdAt: stamp,
   updatedAt: stamp,
 });
@@ -216,6 +222,8 @@ export const watchOutSchema = z.object({
   category: z.enum(WATCH_CATEGORIES),
   severity: z.enum(SEVERITIES),
   phase: z.enum(PHASES),
+  /** Written by AI, and nobody has checked it yet. */
+  aiDraft: z.boolean().default(false),
   createdAt: stamp,
   updatedAt: stamp,
 });
@@ -245,6 +253,26 @@ export const checkSchema = z.object({
 });
 
 const minutes = z.number().int().min(0).max(1440);
+const probeMs = z.number().int().min(200).max(10_000);
+
+export const AI_MODES = ['off', 'auto', 'pc', 'local'] as const;
+/** Belongs to this device. A restored backup leaves it alone. */
+export const aiSchema = z.object({
+  /** auto prefers the other computer and falls back to this device. */
+  mode: z.enum(AI_MODES).default('off'),
+  pcUrl: text,
+  /** Empty uses the newest installed model. */
+  pcModel: text,
+  pcTimeoutMs: probeMs.default(1500),
+  localUrl: z.string().trim().default('http://127.0.0.1:11434'),
+  localModel: text,
+  localTimeoutMs: probeMs.default(1000),
+  /** How long Ollama keeps the model in memory. */
+  keepAlive: z.enum(['0s', '5m', '30m', '2h']).default('5m'),
+  /** Addresses that have answered. Only these are contacted without a tap. */
+  known: z.array(z.string()).default([]),
+});
+
 export const settingsSchema = z.object({
   id: z.literal('app'),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
@@ -260,6 +288,7 @@ export const settingsSchema = z.object({
   limits: z
     .object({ domestic: minutes, border: minutes, ground: minutes })
     .default({ domestic: 60, border: 120, ground: 20 }),
+  ai: aiSchema.prefault({}),
 });
 
 export type Trip = z.infer<typeof tripSchema>;
@@ -281,3 +310,4 @@ export type CountryInfo = z.infer<typeof countryInfoSchema>;
 export type Check = z.infer<typeof checkSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Limits = Settings['limits'];
+export type AiSettings = Settings['ai'];

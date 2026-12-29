@@ -4,6 +4,7 @@ import { useLocation } from 'wouter';
 import { X } from 'lucide-react';
 import { db } from '../../db/db';
 import type { Place, Transfer } from '../../db/schema';
+import { DraftMark } from '../ai/parts';
 import { useWakeLock } from '../../lib/hooks';
 import { languagesFor, phraseFor } from '../../lib/phrases';
 import { toast } from '../../ui/toast';
@@ -16,6 +17,9 @@ export function driverCard(to: Place, driver?: Transfer['driver']) {
     phrase: driver?.phrase || phraseFor(lang),
     name: driver?.name || to.name,
     address: driver?.address || to.address,
+    extra: driver?.extra ?? '',
+    extraMeaning: driver?.extraMeaning ?? '',
+    aiDraft: Boolean(driver?.extra && driver.aiDraft),
     yours: [to.name, to.address].filter(Boolean).join(', '),
   };
 }
@@ -50,6 +54,14 @@ export function ShowDriver({ kind, id }: { kind: string; id: string }) {
               {card.name && <p dir="auto" className="text-[clamp(2rem,10vw,5rem)] leading-[1.1] font-extrabold">{card.name}</p>}
               {card.address && <p dir="auto" className="mt-3 text-[clamp(1.75rem,8.5vw,4rem)] leading-tight font-bold whitespace-pre-line">{card.address}</p>}
             </div>
+            {card.extra && (
+              <div>
+                <p dir="auto" className="text-[clamp(1.5rem,7vw,3rem)] leading-tight font-semibold">{card.extra}</p>
+                {/* The original too, in case the translation is off. */}
+                {card.extraMeaning && <p lang="en" className="mt-2 text-lg">{card.extraMeaning}</p>}
+                {card.aiDraft && <DraftMark className="mt-2 border-black text-black" />}
+              </div>
+            )}
           </div>
           <footer className="pad-bottom"><p className="px-5 py-4 text-lg">For you: take me to {card.yours || 'this address'}</p></footer>
         </>

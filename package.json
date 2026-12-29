@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:offline": "npm run build && playwright test",
-    "test:mac": "scripts/mac-test.sh"
+    "test:mac": "scripts/mac-test.sh",
+    "test:ai": "AI_MODEL=${AI_MODEL:-qwen3:8b} vitest run tests/ai-live.test.ts --silent=false"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "^6.0.0",

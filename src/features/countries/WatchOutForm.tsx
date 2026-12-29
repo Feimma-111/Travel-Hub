@@ -6,8 +6,9 @@ import { newId } from '../../lib/ids';
 import { countryName } from '../../lib/places';
 import { schemaErrors, useDraft } from '../../lib/useDraft';
 import { categoryLabel, phaseLabel, severityLabel } from '../../lib/watchouts';
-import { ConfirmButton, Field, Segmented, TextArea, TextField } from '../../ui/controls';
+import { Button, ConfirmButton, Field, Segmented, TextArea, TextField } from '../../ui/controls';
 import { FormEnd } from '../../ui/layout';
+import { DraftMark } from '../ai/parts';
 
 /** The usual moment for each kind, so most notes need no extra choice. */
 const usualPhase: Partial<Record<WatchOut['category'], WatchOut['phase']>> = { entry: 'border', transit: 'transit', weather: 'before' };
@@ -18,7 +19,7 @@ export function WatchOutForm({ watchOut, scope, data }: { watchOut?: WatchOut; s
     const travelling = scope.kind === 'transfer';
     return watchOut ?? {
       id: newId(), tripId: data.trip.id, scope, title: '', note: '', category: travelling ? 'transit' : 'safety', severity: 'important',
-      phase: travelling ? 'transit' : 'ground', createdAt: Date.now(), updatedAt: Date.now(),
+      phase: travelling ? 'transit' : 'ground', aiDraft: false, createdAt: Date.now(), updatedAt: Date.now(),
     };
   }, (d) => schemaErrors(watchOutSchema, d));
   const back = () => (history.length > 1 ? history.back() : go('/'));
@@ -33,6 +34,14 @@ export function WatchOutForm({ watchOut, scope, data }: { watchOut?: WatchOut; s
   return (
     <form onSubmit={onSubmit(async (d) => { await saveWatchOut(d); back(); })} noValidate className="max-w-2xl space-y-6 pb-8">
       <h1 className="text-2xl font-bold">{watchOut ? 'Edit' : 'New'} watch-out</h1>
+      {draft.aiDraft && (
+        <div className="space-y-2 rounded-md border border-warn bg-warn-bg p-3">
+          <DraftMark />
+          <p>The AI took this from a text you pasted. Compare it with a source you trust.</p>
+          <Button onClick={() => patch({ aiDraft: false })}>I checked it</Button>
+        </div>
+      )}
+      {watchOut?.aiDraft && !draft.aiDraft && <p role="status" className="font-semibold text-ok">Marked as checked. Save to keep it.</p>}
       <TextField label="What to watch out for" value={draft.title} error={errors.title} placeholder="Stamp your ticket before you board" onChange={(title) => patch({ title })} />
       <TextArea label="Details" value={draft.note} onChange={(note) => patch({ note })} />
       <Segmented label="How serious" value={draft.severity} options={SEVERITIES.map((s) => [s, severityLabel[s]])} onChange={(severity) => patch({ severity })} />

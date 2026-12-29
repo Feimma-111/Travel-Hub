@@ -23,6 +23,9 @@ export type PacketItem = {
 export type PacketSection = { title: string; items: PacketItem[] };
 export type Packet = { title: string; dates: string; travelers: string; sections: PacketSection[] };
 
+/** Paper has no buttons, so the mark goes into the text. */
+const DRAFT = 'AI Draft — Verify';
+
 export type PacketOptions = { documentNumbers: boolean };
 
 const when = (t: ZonedTime) => `${formatDay(datePart(t))}, ${timePart(t)} (${zoneCity(t.tz)} time)`;
@@ -100,7 +103,7 @@ export function buildPacket(data: TripData, info: CountryInfo[], options: Packet
     { title: 'Where I am staying', items: stays },
     { title: 'Travel plan', items: plan },
     { title: 'Getting around', items: inTravelOrder(data).map(transferItem) },
-    { title: 'Watch out for', items: data.watchOuts.filter((w) => w.severity !== 'info').sort(bySeverity).map((w): PacketItem => ({ title: w.title, sub: w.note, facts: [] })) },
+    { title: 'Watch out for', items: data.watchOuts.filter((w) => w.severity !== 'info').sort(bySeverity).map((w): PacketItem => ({ title: w.aiDraft ? `${w.title} (${DRAFT})` : w.title, sub: w.note, facts: [] })) },
   ];
 
   return {
@@ -129,6 +132,7 @@ function transferItem(t: Transfer): PacketItem {
     facts: filled([
       ['Last service', t.lastTransit], ['Buy tickets', t.tickets.buy], ['Validate', t.tickets.validation],
       ['For the driver', [t.driver.phrase, t.driver.name || t.to.name, t.driver.address || t.to.address].filter(Boolean).join(', ')],
+      ['Also for the driver', t.driver.extra && [t.driver.extra, t.driver.extraMeaning && `(${t.driver.extraMeaning})`, t.driver.aiDraft && `(${DRAFT})`].filter(Boolean).join(' ')],
       ['Plan B', t.planB.route], ['Taxi stand', t.planB.taxiStand], ['Usual fare', t.planB.taxiFare], ['Ride app', t.planB.rideshare],
     ]),
     steps: t.steps.map((s) => {

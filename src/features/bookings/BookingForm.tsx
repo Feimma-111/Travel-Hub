@@ -1,21 +1,24 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Route } from 'lucide-react';
 import { BOOKING_STATUSES, BOOKING_TYPES, bookingSchema, type Booking, type BookingType, type Place } from '../../db/schema';
 import type { TripData } from '../../lib/hooks';
 import { saveBooking } from '../../db/repo';
 import { newId } from '../../lib/ids';
+import type { BookingFill } from '../../lib/ai/tasks';
 import { defaultTitle, statusLabel, typeInfo } from '../../lib/bookingTypes';
 import { zoneAfterCountryChange } from '../../lib/places';
 import { clockChangeIssue, toMs, type ZonedTime } from '../../lib/time';
-import { Button, Segmented, TextArea, TextField, buttonClass } from '../../ui/controls';
+import { Button, Field, Segmented, TextArea, TextField, buttonClass } from '../../ui/controls';
 import { TypePlate } from '../../ui/icons';
 import { CountrySelect, ZoneSelect } from '../../ui/place-fields';
+import { PasteLink } from '../ai/PasteLink';
 
 export function TypePicker() {
   return (
     <div>
       <h1 className="mb-4 text-2xl font-bold">What are you adding?</h1>
+      <PasteLink kind="booking" title="Paste a confirmation" className="mb-3">The AI on your computer fills in the form, and you check it.</PasteLink>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {BOOKING_TYPES.map((type) => (
           <li key={type}>
@@ -95,11 +98,22 @@ const clockNote = (t: ZonedTime): string | undefined => {
   return undefined;
 };
 
-export function BookingForm({ type, booking, data }: { type: BookingType; booking?: Booking; data: TripData }) {
+/** A form that was filled in from pasted text. Nothing in it is saved until you press Save. */
+export type Review<T> = { fill: T; title: string; notes: ReactNode; onSaved: (id: string) => void; onSkip: () => void };
+
+/** Country and zone from the trip stay unless the text gave its own. */
+function filledDraft({ type, values }: BookingFill, data: TripData): Draft {
+  const empty = newDraft(type, data);
+  const from = { ...values.from, country: values.from.country || (values.from.name ? '' : empty.from.country) };
+  return { ...empty, ...values, from };
+}
+
+export function BookingForm({ type, booking, data, review }: { type: BookingType; booking?: Booking; data: TripData; review?: Review<BookingFill> }) {
   const [, go] = useLocation();
-  const [draft, setDraft] = useState<Draft>(() => (booking ? toDraft(booking) : newDraft(type, data)));
+  const [draft, setDraft] = useState<Draft>(() => (booking ? toDraft(booking) : review ? filledDraft(review.fill, data) : newDraft(type, data)));
   // Checked from the first save attempt on, so each error clears as it is fixed.
-  const [tried, setTried] = useState(false);
+  // A filled-in form shows at once what is still missing.
+  const [tried, setTried] = useState(Boolean(review));
   const errors = tried ? check(fromDraft(draft)) : {};
   const [failed, setFailed] = useState('');
   const info = typeInfo[draft.type];
@@ -126,7 +140,8 @@ export function BookingForm({ type, booking, data }: { type: BookingType; bookin
     }
     try {
       await saveBooking(next);
-      go(`/bookings/${next.id}`, { replace: true });
+      if (review) review.onSaved(next.id);
+      else go(`/bookings/${next.id}`, { replace: true });
     } catch (error) {
       setFailed(`This did not save: ${error instanceof Error ? error.message : 'unknown error'}. Your entries are still here.`);
     }
@@ -159,8 +174,17 @@ export function BookingForm({ type, booking, data }: { type: BookingType; bookin
   return (
     <form onSubmit={submit} noValidate className="space-y-7 pb-8">
       <h1 className="flex items-center gap-3 text-2xl font-bold">
-        <TypePlate type={draft.type} />{booking ? 'Edit' : 'Add'} {info.label.toLowerCase()}
+        <TypePlate type={draft.type} />{review ? review.title : `${booking ? 'Edit' : 'Add'} ${info.label.toLowerCase()}`}
       </h1>
+      {review && (
+        <>
+          <p className="-mt-4 text-muted">Nothing is saved yet. Compare it with your text{Object.keys(errors).length > 0 && <>, and fill in <strong className="text-danger">what is marked in red</strong></>}.</p>
+          {review.notes}
+          <Field label="Kind of booking">
+            {(props) => <select {...props} value={draft.type} onChange={(e) => patch({ type: e.target.value as BookingType })} className="control">{BOOKING_TYPES.map((t) => <option key={t} value={t}>{typeInfo[t].label}</option>)}</select>}
+          </Field>
+        </>
+      )}
 
       <fieldset className="space-y-3">
         <legend className="mb-2 text-lg font-bold">{info.hasTo ? info.start : 'Where and when'}</legend>
@@ -208,9 +232,9 @@ export function BookingForm({ type, booking, data }: { type: BookingType; bookin
 
       {failed && <p role="alert" className="font-semibold text-danger">{failed}</p>}
       {!booking && <p className="text-muted">You can attach the PDF or QR code after saving.</p>}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="primary" className="flex-1 sm:flex-none">Save booking</Button>
-        <Link href={booking ? `/bookings/${booking.id}` : '/bookings'} className={buttonClass('plain')}>Cancel</Link>
+        {review ? <Button onClick={review.onSkip}>Skip this one</Button> : <Link href={booking ? `/bookings/${booking.id}` : '/bookings'} className={buttonClass('plain')}>Cancel</Link>}
       </div>
     </form>
   );

@@ -1,6 +1,7 @@
 import { Link } from 'wouter';
 import { CircleAlert, Info, Plus, TriangleAlert } from 'lucide-react';
 import type { WatchOut } from '../db/schema';
+import { DraftMark } from '../features/ai/parts';
 import { categoryLabel, severityLabel } from '../lib/watchouts';
 import { buttonClass } from './controls';
 
@@ -24,6 +25,7 @@ export function WatchOutList({ items }: { items: WatchOut[] }) {
                 <span className="block font-bold">{w.title}</span>
                 {w.note && <span className="block whitespace-pre-line text-ink">{w.note}</span>}
                 <span className="block text-sm">{severityLabel[w.severity]} · {categoryLabel[w.category]}</span>
+                {w.aiDraft && <DraftMark className="mt-1 border-current" />}
               </span>
             </Link>
           </li>

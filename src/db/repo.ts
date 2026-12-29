@@ -11,6 +11,7 @@ import {
   transferSchema,
   tripSchema,
   watchOutSchema,
+  type AiSettings,
   type Attachment,
   type AttachmentCategory,
   type Booking,
@@ -40,6 +41,19 @@ export async function getSettings(): Promise<Settings> {
 export const updateSettings = (patch: Partial<Omit<Settings, 'id'>>) =>
   db.transaction('rw', db.settings, async () => {
     await db.settings.put(settingsSchema.parse({ ...(await getSettings()), ...patch }));
+  });
+
+export const updateAi = (patch: Partial<AiSettings>) =>
+  db.transaction('rw', db.settings, async () => {
+    const { ai } = await getSettings();
+    await updateSettings({ ai: { ...ai, ...patch } });
+  });
+
+/** An address that has answered may be contacted without a tap from now on. */
+export const rememberAddress = (url: string) =>
+  db.transaction('rw', db.settings, async () => {
+    const { ai } = await getSettings();
+    if (!ai.known.includes(url)) await updateSettings({ ai: { ...ai, known: [...ai.known, url] } });
   });
 
 /** Saves a trip and replaces its legs in one step. */

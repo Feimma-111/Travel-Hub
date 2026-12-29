@@ -4,7 +4,7 @@ import {
   attachmentSchema, bookingSchema, borderEntrySchema, checkSchema, countryInfoSchema, documentSchema, legSchema, settingsSchema, transferSchema,
   tripSchema, watchOutSchema,
 } from './schema';
-import { checkAttachment, updateSettings } from './repo';
+import { checkAttachment, getSettings, updateSettings } from './repo';
 import { sha256 } from '../lib/files';
 import { newId } from '../lib/ids';
 import { latest } from '../lib/time';
@@ -138,12 +138,11 @@ async function restore(createdAt: number, tables: Tables, readFile: (index: numb
         await db.table(name).clear();
         await db.table(name).bulkPut(name === 'attachments' ? attachments : tables[name]);
       }
-      const settings = tables.settings[0] ?? (await db.settings.get('app'));
-      if (settings) {
-        const currentTripId = tables.trips.some((t) => t.id === settings.currentTripId) ? settings.currentTripId : null;
-        // Never restore into a locked screen.
-        await db.settings.put({ ...settings, currentTripId, handOverEntryId: null, lastBackupAt: createdAt });
-      }
+      const own = await getSettings();
+      const settings = tables.settings[0] ?? own;
+      const currentTripId = tables.trips.some((t) => t.id === settings.currentTripId) ? settings.currentTripId : null;
+      // Never restore into a locked screen. Which computer runs the AI belongs to the device, not to the trips.
+      await db.settings.put({ ...settings, ai: own.ai, currentTripId, handOverEntryId: null, lastBackupAt: createdAt });
     });
   } catch (error) {
     await db.attachmentBytes.bulkDelete(staged);

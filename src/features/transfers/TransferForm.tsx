@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { PAYMENTS, STEP_KINDS, transferSchema, type Place, type Transfer, type TransferStep } from '../../db/schema';
 import { saveTransfer } from '../../db/repo';
 import { isLive, typeInfo } from '../../lib/bookingTypes';
+import type { TransferFill } from '../../lib/ai/tasks';
 import type { TripData } from '../../lib/hooks';
 import { newId } from '../../lib/ids';
 import { languageName, languages, languagesFor, phraseFor } from '../../lib/phrases';
@@ -13,6 +14,9 @@ import { schemaErrors, useDraft } from '../../lib/useDraft';
 import { Button, Field, Segmented, TextArea, TextField } from '../../ui/controls';
 import { FormEnd, FormPart } from '../../ui/layout';
 import { CountrySelect, ZoneSelect } from '../../ui/place-fields';
+import { DriverExtra } from '../ai/DriverExtra';
+import { PasteLink } from '../ai/PasteLink';
+import type { Review } from '../bookings/BookingForm';
 import { payLabel } from './TransferDetail';
 
 type Anchor = Transfer['anchor'];
@@ -43,7 +47,7 @@ function blank(anchor: Anchor, data: TripData): Draft {
   return {
     id: newId(), tripId: data.trip.id, title: '', anchor, from, to, steps: [newStep()], bufferMinutes: 0, leaveBy: { local: '', tz }, lastTransit: '',
     tickets: { buy: '', pay: [], reservation: 'unknown', validation: '', luggage: '' },
-    planB: { route: '', taxiStand: '', taxiFare: '', rideshare: '' }, driver: { lang: '', phrase: '', name: '', address: '' },
+    planB: { route: '', taxiStand: '', taxiFare: '', rideshare: '' }, driver: { lang: '', phrase: '', name: '', address: '', extra: '', extraMeaning: '', aiDraft: false },
     createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -80,11 +84,17 @@ export function NumberField({ label, value, onChange, max, hint, error }: { labe
   );
 }
 
-export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data }: { transfer?: Transfer; anchor?: Anchor; data: TripData }) {
+function filled(fill: TransferFill, empty: Draft): Draft {
+  const { from, to, steps, lastTransit, buy, validation, route, taxiStand, taxiFare } = fill;
+  return { ...empty, from, to, steps, lastTransit, tickets: { ...empty.tickets, buy, validation }, planB: { ...empty.planB, route, taxiStand, taxiFare } };
+}
+
+export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data, review }: { transfer?: Transfer; anchor?: Anchor; data: TripData; review?: Review<TransferFill> }) {
   const [, go] = useLocation();
-  const { draft, setDraft, patch, errors, failed, onSubmit } = useDraft<Draft>(
-    () => (transfer ? { ...transfer, leaveBy: transfer.leaveBy ?? { local: '', tz: endsFor(transfer.anchor, data).tz } } : blank(anchor, data)), check,
-  );
+  const { draft, setDraft, patch, errors, failed, onSubmit } = useDraft<Draft>(() => {
+    if (transfer) return { ...transfer, leaveBy: transfer.leaveBy ?? { local: '', tz: endsFor(transfer.anchor, data).tz } };
+    return review ? filled(review.fill, blank(anchor, data)) : blank(anchor, data);
+  }, check);
   const suggested = [...new Set(data.legs.map((l) => l.country))];
   const live = data.bookings.filter(isLive).sort((a, b) => a.start.local.localeCompare(b.start.local));
   const { tickets, planB, driver } = draft;
@@ -107,7 +117,8 @@ export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data
   const setLang = (lang: string) => {
     // Swap the phrase only if it is still a suggested one.
     const untouched = !driver.phrase || driver.phrase === phraseFor(driver.lang);
-    patch({ driver: { ...driver, lang, phrase: untouched ? phraseFor(lang) : driver.phrase } });
+    // A draft in the old language is of no use to the new driver.
+    patch({ driver: { ...driver, lang, phrase: untouched ? phraseFor(lang) : driver.phrase, ...(driver.aiDraft && { extra: '', aiDraft: false }) } });
   };
 
   const place = (side: 'from' | 'to', label: string) => {
@@ -130,12 +141,15 @@ export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data
   const likely = languagesFor(draft.to.country);
   const save = onSubmit(async (d) => {
     await saveTransfer(finish(d));
-    go(`/bookings/transfer/${d.id}`, { replace: true });
+    if (review) review.onSaved(d.id);
+    else go(`/bookings/transfer/${d.id}`, { replace: true });
   });
 
   return (
     <form onSubmit={save} noValidate className="space-y-7 pb-8">
-      <h1 className="text-2xl font-bold">{transfer ? 'Edit' : 'New'} transfer card</h1>
+      <h1 className="text-2xl font-bold">{review ? review.title : `${transfer ? 'Edit' : 'New'} transfer card`}</h1>
+      {review && <><p className="-mt-4 text-muted">Nothing is saved yet. Compare it with your text.</p>{review.notes}</>}
+      {!transfer && !review && <PasteLink kind="directions" title="Paste directions">The AI on your computer turns them into steps, and you check them.</PasteLink>}
       <Field label="Show it with" hint="The card appears next to this in your timeline">
         {(props) => (
           <select {...props} value={draft.anchor.kind === 'none' ? 'none' : `${draft.anchor.kind}:${draft.anchor.id}`} onChange={(e) => setAnchor(e.target.value)} className="control">
@@ -187,7 +201,7 @@ export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data
         </div>
       </fieldset>
 
-      <FormPart title="Show the driver" hint="Address in the local language" open={Boolean(driver.lang || driver.name || driver.address)}>
+      <FormPart title="Show the driver" hint="Address in the local language" open={Boolean(driver.lang || driver.name || driver.address || driver.extra)}>
         <Field label="Language">
           {(props) => (
             <select {...props} value={driver.lang} onChange={(e) => setLang(e.target.value)} className="control">
@@ -200,6 +214,9 @@ export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data
         <TextArea label="What to say" value={driver.phrase} hint={driver.phrase ? 'Check it with someone who speaks the language if you change it.' : `Leave empty to use: ${phraseFor(driver.lang || likely[0] || '') || 'only the name and address'}`} onChange={(phrase) => patch({ driver: { ...driver, phrase } })} />
         <TextField label="Name in local script" value={driver.name} placeholder={draft.to.name} onChange={(name) => patch({ driver: { ...driver, name } })} />
         <TextArea label="Address in local script" value={driver.address} hint="Copy it from the hotel’s own website or your booking" onChange={(address) => patch({ driver: { ...driver, address } })} />
+        <DriverExtra driver={driver} lang={driver.lang || likely[0] || ''} 
+          // The answer can arrive after other fields were edited.
+          onChange={(changes) => setDraft((d) => ({ ...d, driver: { ...d.driver, ...changes } }))} />
       </FormPart>
 
       <FormPart title="Tickets and fares" open={Boolean(tickets.buy || tickets.pay.length || tickets.validation || tickets.luggage || tickets.reservation !== 'unknown')}>
@@ -228,7 +245,7 @@ export function TransferForm({ transfer, anchor = { kind: 'none', id: '' }, data
       </FormPart>
 
       <TextField label="Title" value={draft.title} placeholder={suggestedTitle(draft)} hint="Leave empty to use the suggestion" onChange={(title) => patch({ title })} />
-      <FormEnd save="Save card" failed={failed} cancel={() => go(transfer ? `/bookings/transfer/${transfer.id}` : '/bookings')} />
+      <FormEnd save="Save card" failed={failed} cancel={() => (review ? review.onSkip() : go(transfer ? `/bookings/transfer/${transfer.id}` : '/bookings'))} />
     </form>
   );
 }

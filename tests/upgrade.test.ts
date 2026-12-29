@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { expect, it } from 'vitest';
 import { TravelDb } from '../src/db/db';
-import { bookingSchema, settingsSchema } from '../src/db/schema';
+import { aiSchema, bookingSchema, settingsSchema, transferSchema, watchOutSchema, type Transfer } from '../src/db/schema';
+import { transfer, watchOut } from './fixtures';
 
 /** Rows exactly as the first published version saved them. */
 const oldPlace = (name: string) => ({ name, address: '', country: 'HU', detail: '' });
@@ -33,7 +34,7 @@ it('keeps every trip, booking and file when an installed app updates from versio
 
   const db = new TravelDb('upgrade-test');
   await db.open();
-  expect(db.verno).toBe(3);
+  expect(db.verno).toBe(4);
   expect(await db.attachments.get('a1')).toMatchObject({ ownerId: 'b1', tags: [], checked: null, updatedAt: 0 });
   expect(await db.trips.get('t1')).toEqual({ id: 't1', title: 'Trip', noSheet: [] });
   const [b1, b2] = await db.bookings.orderBy('id').toArray();
@@ -41,7 +42,33 @@ it('keeps every trip, booking and file when an installed app updates from versio
   expect(bookingSchema.safeParse(b1).success).toBe(true);
   expect(b2!.to).toBeNull();
   expect(new Uint8Array((await db.attachmentBytes.get('a1'))!.data)).toEqual(bytes);
-  expect(settingsSchema.parse(await db.settings.get('app'))).toEqual({ ...oldSettings, handOverEntryId: null, lastBackupAt: null });
+  expect(settingsSchema.parse(await db.settings.get('app'))).toEqual({ ...oldSettings, handOverEntryId: null, lastBackupAt: null, ai: aiSchema.parse({}) });
+  // Nobody gets AI without asking for it.
+  expect(aiSchema.parse({}).mode).toBe('off');
   expect(await db.transfers.count()).toBe(0);
+  await db.delete();
+});
+
+it('adds the marks for AI drafts to cards and watch-outs from version 3', async () => {
+  const old = new Dexie('upgrade-test-3');
+  old.version(3).stores({
+    trips: 'id', legs: 'id, tripId', bookings: 'id, tripId',
+    attachments: 'id, tripId, [ownerType+ownerId]', attachmentBytes: 'id', settings: 'id',
+    transfers: 'id, tripId', borderEntries: 'id, tripId', documents: 'id', watchOuts: 'id, tripId', countryInfo: 'id', checks: 'id, tripId',
+  });
+  await old.open();
+  const { extra: _a, extraMeaning: _b, aiDraft: _c, ...driver } = transfer({ driver: { lang: 'hu', name: 'Hotel', address: 'Példa utca 12' } as Transfer['driver'] }).driver;
+  const card = { ...transfer(), driver };
+  const { aiDraft: _d, ...tip } = watchOut('w', { kind: 'country', id: 'HU' });
+  await old.table('transfers').put(card);
+  await old.table('watchOuts').put(tip);
+  old.close();
+
+  const db = new TravelDb('upgrade-test-3');
+  await db.open();
+  const saved = await db.transfers.get('x1');
+  expect(saved).toEqual({ ...card, driver: { ...driver, extra: '', extraMeaning: '', aiDraft: false } });
+  expect(transferSchema.safeParse(saved).success).toBe(true);
+  expect(watchOutSchema.parse(await db.watchOuts.get('w'))).toEqual({ ...tip, aiDraft: false });
   await db.delete();
 });

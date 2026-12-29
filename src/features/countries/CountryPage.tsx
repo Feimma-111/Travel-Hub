@@ -14,6 +14,7 @@ import { forCountry } from '../../lib/watchouts';
 import { TextArea, TextField, buttonClass } from '../../ui/controls';
 import { BackLink, Facts, FormEnd, Section } from '../../ui/layout';
 import { WatchOutList } from '../../ui/WatchOuts';
+import { PasteLink } from '../ai/PasteLink';
 
 const NUMBERS: [keyof CountryInfo, string][] = [['emergency', 'Emergency'], ['police', 'Police'], ['ambulance', 'Ambulance'], ['fire', 'Fire']];
 
@@ -76,6 +77,7 @@ export function CountryPage({ code, data }: { code: string; data: TripData }) {
           <Link href={`/watch/new/country/${code}`} className={buttonClass('plain')}><Plus size={20} aria-hidden />For the whole country</Link>
           {stops.filter((l) => l.city).map((l) => <Link key={l.id} href={`/watch/new/city/${l.id}`} className={buttonClass('plain')}><Plus size={20} aria-hidden />For {l.city}</Link>)}
         </div>
+        <PasteLink kind="tips" title="Paste tips" className="mt-3">The AI on your computer turns them into watch-outs, and you choose which ones to keep.</PasteLink>
       </Section>
       {sheets.map((e) => <Link key={e.id} href={`/border/${e.id}`} className={buttonClass('plain')}>Border sheet, {formatRange(e.arriveDate, e.departDate)}</Link>)}
     </div>

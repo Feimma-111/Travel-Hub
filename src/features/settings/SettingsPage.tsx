@@ -3,6 +3,7 @@ import type { Limits, Settings } from '../../db/schema';
 import type { StorageStatus } from '../../lib/storage';
 import { Field, Segmented, Switch } from '../../ui/controls';
 import { ZoneSelect } from '../../ui/place-fields';
+import { AiPanel } from '../ai/AiPage';
 import { BackupPanel } from '../backup/BackupPanel';
 import { StoragePanel } from './StoragePanel';
 
@@ -56,6 +57,8 @@ export function SettingsPage({ settings, status, refresh }: { settings: Settings
           ))}
         </div>
       </section>
+
+      <AiPanel settings={settings} />
     </div>
   );
 }

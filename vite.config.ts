@@ -4,14 +4,20 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// The app never talks to another server, and the browser enforces that.
+/**
+ * The only addresses the page may contact besides its own files, and the
+ * browser enforces it: Ollama's port, and private Tailscale addresses. A policy
+ * cannot say "my own network", so src/lib/ai/address.ts refuses the rest.
+ */
+const ollama = 'http://127.0.0.1:11434 http://localhost:11434 http://*:11434 https://*:11434 https://*.ts.net:*';
+
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "font-src 'self' data: blob:",
-  "connect-src 'self' blob: data:",
+  `connect-src 'self' blob: data: ${ollama}`,
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",

@@ -58,7 +58,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   return (
     <fieldset>
       <legend className="mb-1 text-sm font-semibold">{label}</legend>
-      <div className="flex rounded-md border border-muted bg-surface p-1">
+      <div className="flex flex-wrap rounded-md border border-muted bg-surface p-1">
         {options.map(([key, text]) => (
           <label key={key} className="flex-1 cursor-pointer rounded px-2 py-2 text-center text-[0.9375rem] font-medium has-checked:bg-ink has-checked:text-surface has-focus-visible:outline-3 has-focus-visible:outline-accent">
             <input type="radio" name={name} className="sr-only" checked={value === key} onChange={() => onChange(key)} />

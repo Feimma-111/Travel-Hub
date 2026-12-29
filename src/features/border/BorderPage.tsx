@@ -10,6 +10,7 @@ import { forBorder } from '../../lib/watchouts';
 import { Button, buttonClass } from '../../ui/controls';
 import { BackLink, OutLink, Section } from '../../ui/layout';
 import { WatchOutList } from '../../ui/WatchOuts';
+import { AiCheck } from '../ai/AiCheck';
 import { AddFiles } from '../attachments/Attachments';
 import { CountryPlate } from '../bookings/Timeline';
 import { HandOverButton } from './HandOver';
@@ -156,6 +157,7 @@ export function BorderSheetPage({ entry, data }: { entry: BorderEntry; data: Tri
       </div>
       <div className="max-w-3xl space-y-4">
         <Findings entry={entry} data={data} />
+        <AiCheck entry={entry} data={data} />
         <WatchOutList items={forBorder(entry, data.watchOuts, data.legs)} />
         <div className="flex flex-wrap items-center gap-x-5">
           <p className="text-muted">{entry.rulesVerified ? `You checked the entry rules on ${formatDate(entry.rulesVerified)}.` : 'You have not checked the entry rules yet.'}</p>
