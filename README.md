@@ -91,6 +91,16 @@ line are handled.
 booking. The app opens each file when you add it, so a broken one is caught at
 home. The viewer is always white, zooms, and never closes by itself.
 
+**Reads messy booking emails, if you want.** Paste a confirmation, and AI on a
+computer you own fills in the form. Every value is checked against your text: what
+the email does not say is left out and listed, and nothing is saved until you press
+Save. It also turns pasted directions into a transfer card and tips into watch-outs,
+drafts a line for a driver, and points out facts on a border sheet that do not match.
+It is off until you [set it up](#add-ai-from-your-own-computer), and everything else
+works without it.
+
+<img src="docs/screenshots/review.png" width="250" alt="Checking a booking read from an email: a note to choose the country for Munich, a gate that was left out because the email does not mention it, and the email with the used parts highlighted">
+
 **Stays readable.** Light, dark and high-contrast modes, large tap targets, and a
 typeface that keeps 0 and O apart in booking codes. On a laptop it widens to
 several columns for planning.
@@ -124,6 +134,32 @@ npm run mac
 This puts **Travel Hub** in Applications. It needs [Node.js](https://nodejs.org)
 22.12 or newer and Apple's command line tools (`xcode-select --install`). It does
 not update itself, so run `npm run mac` again for a new version. Your trips stay.
+
+### Add AI from your own computer
+
+This is optional. It uses [Ollama](https://ollama.com), a free program that runs AI
+models on your own computer. There is no cloud service, no account and no key, and
+your text goes nowhere else. Models that Ollama would run in its cloud are never
+offered.
+
+1. Install Ollama and get a model. `qwen3:8b` is the one Travel Hub is tested with. It
+   is a 5 GB download, and needs a computer with about 16 GB of memory:
+   ```bash
+   ollama pull qwen3:8b
+   ```
+2. In Travel Hub, open **Settings > Set up AI** and turn on **Use AI**.
+
+| Where you use Travel Hub | What else it needs |
+|---|---|
+| Mac app | Nothing |
+| Browser on the same computer | Ollama has to be told to accept the app |
+| Phone | The same, plus [Tailscale](https://tailscale.com) on the phone and the computer |
+
+The settings page shows the commands for each, ready to copy, and says what is wrong
+if it cannot connect.
+
+**Keep Ollama off the internet.** It has no password. Use it inside your home network
+or Tailscale, and never open port 11434 on your router.
 
 ### Move your trips to another device
 
@@ -164,6 +200,13 @@ Use HTTPS, or offline mode stays off.
 - **Hand over phone hides things, it does not secure them.** Anyone holding the
   phone can tap Unlock. For a real lock, add Guided Access on iPhone or app
   pinning on Android.
+- **AI makes mistakes.** Compare what it fills in with your email. Its translations are
+  the weakest part, so they are only added under the app's own sentence, and marked
+  **AI Draft — Verify** until you say you checked them.
+- **AI takes time and memory.** An email took 10 to 25 seconds on a Mac with 16 GB, and
+  over a minute when the memory was full or the model had to load first.
+- **AI from a phone has not been tested yet.** It has been tested in Chrome and in the
+  Mac app, on the computer that runs Ollama.
 - **Map links leave the app.** Tapping one sends that address to the map service.
 
 ## Roadmap
@@ -173,7 +216,7 @@ Use HTTPS, or offline mode stays off.
       checklist before you go
 - [x] **Phase 3:** encrypted backup, searchable files, a printable emergency packet and
       the offline check
-- [ ] **Phase 4:** optional AI that runs on your own computer and reads messy booking emails
+- [x] **Phase 4:** optional AI that runs on your own computer and reads messy booking emails
 
 It will not have live flight tracking, built-in maps, logins or social features.
 
@@ -184,9 +227,10 @@ Dexie, PDFs are drawn by PDF.js, and a service worker saves the app for offline 
 
 ```bash
 npm run dev            # development server, no offline mode
-npm test               # times, alerts, transfers, border checks, storage, upgrades and backups
+npm test               # times, alerts, transfers, border checks, storage, upgrades, backups and AI
 npm run test:offline   # opens the app with no network and no server (needs Chrome)
 npm run test:mac       # builds a separate test copy of the Mac app and drives it (needs a Mac)
+npm run test:ai        # reads the sample emails with a real model (needs Ollama, takes minutes)
 ```
 
 `test:offline` adds a trip, a booking and three files, closes the browser, stops
@@ -194,7 +238,9 @@ the server and starts again offline. It then checks that the booking, both PDFs
 and the QR image really appear. A second test hands the phone over and makes sure
 that nothing private shows, even after a restart. A third makes a backup in one
 browser and restores it in another, both offline. A fourth searches the files, damages
-one to see that the offline check finds it, and reads the printed packet.
+one to see that the offline check finds it, and reads the printed packet. A fifth
+reads an email with two pretend Ollama computers, switches them off one after the other,
+and makes sure the pasted text stays and nothing of the AI is left on screen.
 
 Every push to `main` runs these tests and publishes the app if they pass.
 
