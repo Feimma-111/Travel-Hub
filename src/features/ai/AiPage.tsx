@@ -5,15 +5,12 @@ import { updateAi } from '../../db/repo';
 import type { AiSettings, Settings } from '../../db/schema';
 import { THIS_DEVICE, parseAddress } from '../../lib/ai/address';
 import type { Tier, TierResult } from '../../lib/ai/router';
-import { isIos, isMacApp } from '../../lib/storage';
+import { isMacApp, isPhone } from '../../lib/storage';
 import { Button, Field, Switch, buttonClass, copyText } from '../../ui/controls';
 import { BackLink, FormPart } from '../../ui/layout';
 import { toast } from '../../ui/toast';
 import { Row } from '../settings/StoragePanel';
 import { ai as router, useAi } from './useAi';
-
-/** Phones cannot run Ollama, so they only ask about the other computer. */
-const isPhone = () => isIos() || /Android/i.test(navigator.userAgent);
 
 const tierName: Record<Tier, string> = { pc: 'Another computer', local: 'This computer' };
 
@@ -22,12 +19,16 @@ function explain(tier: Tier, r: Extract<TierResult, { state: 'failed' }>): { tit
   switch (r.problem) {
     case 'refused':
       return { title: `${name}: does not accept this app`, detail: `Ollama is running at ${r.url}, but it has not been told to answer this app. See “Let Ollama answer this app” below.` };
+    case 'blocked':
+      return { title: `${name}: your browser blocks it`, detail: 'This app may not reach devices on your network. In Chrome, open Settings > Site settings, find this site and allow local network access. Then test again.' };
     case 'no-model':
       return r.detail
         ? { title: `${name}: model not found`, detail: `${r.detail} is not installed there. Choose another model.` }
         : { title: `${name}: no model installed`, detail: 'Ollama is running. Install a model that runs on that computer, for example with: ollama pull qwen3:8b' };
     default:
-      return { title: `${name}: no answer`, detail: `Nothing answered at ${r.url}. Is Ollama running there, and is that computer awake and on the same network?` };
+      return { title: `${name}: no answer`, detail: tier === 'pc'
+        ? `Nothing answered at ${r.url}. Is that computer awake, with Ollama open? If the address ends in .ts.net, is Tailscale switched on here too? On a slow connection, wait longer for an answer.`
+        : `Nothing answered at ${r.url}. Is Ollama open?` };
   }
 }
 
@@ -142,9 +143,10 @@ export function AiPage({ settings }: { settings: Settings }) {
         <>
           <section aria-label="Status" className="space-y-3">
             <ul className="divide-y divide-line rounded-md border border-line bg-surface" aria-busy={checking}>
-              {order.filter((t) => t === 'local' || tiers.pc.state !== 'unset' || phone).map((t) => <TierRow key={t} tier={t} result={tiers[t]} active={status.activeTier === t} />)}
+              {order.filter((t) => (ai.mode === 'auto' ? t === 'local' || tiers.pc.state !== 'unset' || phone : t === ai.mode || phone)).map((t) => <TierRow key={t} tier={t} result={tiers[t]} active={status.activeTier === t} />)}
             </ul>
             <Button variant="primary" disabled={checking} onClick={() => void change()}>{checking ? 'Looking…' : 'Test and look again'}</Button>
+            {status.activeTier === 'none' && !isMacApp() && !order.some((t) => { const r = tiers[t]; return r.state === 'failed' && r.problem === 'blocked'; }) && <p className="text-muted">Your browser may ask if this app can connect to devices on your network. Choose <strong>Allow</strong>.</p>}
             <p role="status" className="sr-only">{checking ? 'Looking' : status.activeTier === 'none' ? 'No AI found' : `Ready: ${status.activeModel}`}</p>
           </section>
 
@@ -177,6 +179,10 @@ export function AiPage({ settings }: { settings: Settings }) {
   );
 }
 
+const RESTART = 'killall Ollama ollama; sleep 3; open -a Ollama';
+const FIREWALL = '/usr/libexec/ApplicationFirewall/socketfilterfw';
+const OLLAMA = '/Applications/Ollama.app/Contents/Resources/ollama';
+
 function Help({ phone }: { phone: boolean }) {
   const origin = location.origin;
   return (
@@ -193,21 +199,25 @@ function Help({ phone }: { phone: boolean }) {
         <FormPart title="Let Ollama answer this app" hint="Needed in a browser, because Ollama refuses websites it does not know">
           <Steps>
             <li>On the Mac that runs Ollama, open Terminal and enter:<Command>{`launchctl setenv OLLAMA_ORIGINS "${origin}"`}</Command></li>
-            <li>Quit Ollama from the menu bar and open it again.</li>
+            <li>Restart Ollama. Closing its window is not enough.<Command>{RESTART}</Command></li>
           </Steps>
           <p className="text-muted">macOS forgets this when it restarts, so repeat it then. On Windows and Linux, set the environment variable OLLAMA_ORIGINS to the same address. The Travel Hub Mac app does not need this step.</p>
         </FormPart>
       )}
       <FormPart title={phone ? 'Use your computer from this phone' : 'Use this computer from your phone'} hint="Through Tailscale, a private network between your own devices">
+        <p>The commands are for a Mac. Enter them in Terminal, one at a time.</p>
         <Steps>
           <li>Install <strong>Tailscale</strong> on the computer and the phone, and sign in to the same account on both.</li>
-          <li>On the computer, do “Let Ollama answer this app”, and also let it listen to your other devices:<Command>launchctl setenv OLLAMA_HOST "0.0.0.0:11434"</Command></li>
-          <li>Quit Ollama and open it again. Then give it a private https address:<Command>tailscale serve --bg 11434</Command></li>
-          <li>It shows an address that ends in <strong>.ts.net</strong>. Enter it on the phone under “Another computer”.</li>
+          <li>Block Ollama from the Wi-Fi. This also turns on the Mac’s firewall, and asks for your Mac password.<Command>{`sudo ${FIREWALL} --add ${OLLAMA} --blockapp ${OLLAMA} --setglobalstate on`}</Command></li>
+          <li>Let Ollama answer this app through Tailscale.<Command>{`launchctl setenv OLLAMA_ORIGINS "${origin}" && launchctl setenv OLLAMA_HOST "0.0.0.0:11434"`}</Command></li>
+          <li>Restart Ollama. Closing its window is not enough.<Command>{RESTART}</Command></li>
+          <li>Give it a private address.<Command>tailscale serve --bg --https=8444 11434</Command></li>
+          <li>That shows an address like <strong>my-computer.example.ts.net:8444</strong>. {phone ? 'Turn on “Use AI” above and enter it' : 'On the phone, switch Tailscale on, turn on “Use AI” here and enter it'} under “Another computer”.</li>
         </Steps>
+        <p className="text-muted">After the computer restarts, repeat steps 3 and 4. The rest stays.</p>
         <div className="rounded-md border border-warn bg-warn-bg p-3">
-          <p className="font-bold text-warn">Keep Ollama off the internet</p>
-          <p>It has no password. After step 2, anyone on the same Wi-Fi as that computer can use it, so do this at home and not on hotel Wi-Fi. Never open port 11434 on your router.</p>
+          <p className="font-bold text-warn">Do not skip the firewall</p>
+          <p>Ollama has no password. Without step 2, anyone on the same Wi-Fi could use it. On Windows and Linux, block port 11434 in the firewall instead. Never open that port on your router.</p>
         </div>
       </FormPart>
     </section>

@@ -18,6 +18,9 @@ export const isIos = (): boolean =>
   // iPadOS reports itself as a Mac.
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
+/** Phones and tablets cannot run Ollama themselves. */
+export const isPhone = (): boolean => isIos() || /Android/i.test(navigator.userAgent);
+
 /** Running inside the Mac app, which carries its own copy of every app file. */
 export const isMacApp = (): boolean => location.protocol === 'travelhub:';
 

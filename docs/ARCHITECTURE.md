@@ -125,9 +125,14 @@ Optional, off by default, and only ever Ollama on a computer the user owns.
 in the middle of an answer, this device is checked and asked once. If that fails too, the
 pasted text stays on screen with a way to try again.
 
-**First contact follows a tap.** Browsers ask for permission before a page may reach
-another program. An address is contacted without a tap only after it has answered once
-(`settings.ai.known`).
+**First contact follows a tap.** Chrome asks for permission before a page may reach the
+computer it runs on or the local network, and counts Tailscale addresses as local even over
+HTTPS. An address is contacted without a tap only after it has answered once
+(`settings.ai.known`). While the question is open, the app waits up to 30 seconds instead of
+the usual limit, so that there is time to answer it.
+
+**Phones skip `local`.** They cannot run Ollama, and looking for it would bring up a second,
+pointless question. A computer that is not the chosen one is never contacted either.
 
 **Nothing is believed.** The answer must match a JSON Schema, sent to Ollama and checked
 again with Zod. Then each value is looked up in the pasted text:
@@ -226,5 +231,8 @@ loads nothing from the internet. Links to other sites open in the default browse
   HTTPS address, for example from `tailscale serve`.
 - Ollama answers a browser only if `OLLAMA_ORIGINS` names the app's address. While it
   listens on `127.0.0.1` alone it also refuses requests that arrive under a Tailscale
-  name, so the phone setup needs `OLLAMA_HOST=0.0.0.0:11434`. That opens it to everyone
-  on the same Wi-Fi, which the settings page says.
+  name, so the phone setup needs `OLLAMA_HOST=0.0.0.0:11434`. That would open it to
+  everyone on the same Wi-Fi, so the steps block it in the Mac's firewall first.
+  `tailscale serve` connects from inside the computer, which the firewall does not filter.
+- The steps use port 8444 for `tailscale serve`. Without a port it would replace whatever
+  that computer already serves on its Tailscale address.

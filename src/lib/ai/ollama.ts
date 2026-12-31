@@ -7,6 +7,8 @@ export type AiProblem =
   | 'unreachable'
   /** Something answered, but it does not accept this app's address. */
   | 'refused'
+  /** The person, or their browser, does not let this site reach other devices. */
+  | 'blocked'
   /** Ollama is there, without a model the app can use. */
   | 'no-model'
   /** The connection was lost in the middle of an answer. */
@@ -83,6 +85,20 @@ export async function findModels(base: string, timeoutMs: number): Promise<Found
     throw error instanceof AiError ? error : new AiError('unreachable');
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Chrome asks before a website may reach your own devices, and that includes
+ * private Tailscale addresses. 'unknown' where no such question exists.
+ */
+export async function permissionFor(base: string): Promise<PermissionState | 'unknown'> {
+  if (isMacApp() || location.protocol !== 'https:') return 'unknown';
+  const name = isLoopback(new URL(base).hostname) ? 'loopback-network' : 'local-network';
+  try {
+    return (await navigator.permissions.query({ name: name as PermissionName })).state;
+  } catch {
+    return 'unknown';
   }
 }
 

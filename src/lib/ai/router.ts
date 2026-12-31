@@ -1,6 +1,7 @@
 import type { AiSettings } from '../../db/schema';
 import { THIS_DEVICE, parseAddress } from './address';
-import { AiError, chat, findModels, isConnectionProblem, isThere, type AiProblem, type ChatRequest } from './ollama';
+import { isPhone } from '../storage';
+import { AiError, chat, findModels, isConnectionProblem, isThere, permissionFor, type AiProblem, type ChatRequest } from './ollama';
 
 /** `pc` is another computer you own. `local` is the device the app runs on. */
 export type Tier = 'pc' | 'local';
@@ -16,7 +17,7 @@ export type AiStatus = {
 
 export type TierResult =
   | { state: 'unset' }
-  /** Not contacted: it never worked here, and nobody asked. */
+  /** Not contacted: it is not the chosen one, or it never worked here and nobody asked. */
   | { state: 'waiting' }
   | { state: 'ready'; url: string; model: string; models: string[]; latencyMs: number }
   | { state: 'failed'; url: string; problem: AiProblem; detail: string; models: string[] };
@@ -28,20 +29,32 @@ const none = (overrideMode: AiSettings['mode']): AiStatus =>
 
 type Target = { url: string; model: string; timeoutMs: number };
 export function targetOf(tier: Tier, ai: AiSettings): Target | null {
+  if (tier === 'local' && isPhone()) return null;
   const typed = tier === 'pc' ? ai.pcUrl : ai.localUrl || THIS_DEVICE;
   const { url } = parseAddress(typed);
   if (!typed || !url) return null;
   return tier === 'pc' ? { url, model: ai.pcModel, timeoutMs: ai.pcTimeoutMs } : { url, model: ai.localModel, timeoutMs: ai.localTimeoutMs };
 }
 
+/** Another computer comes first, because it is usually the faster one. */
+const tiersFor = (mode: AiSettings['mode']): Tier[] => (mode === 'auto' ? ['pc', 'local'] : mode === 'off' ? [] : [mode]);
+
+const PERMISSION_MS = 30_000;
+
 /** `asked` is true after a tap, `known` holds the addresses that have answered before. */
 async function checkTier(tier: Tier, ai: AiSettings, asked: boolean, known: Set<string>): Promise<TierResult> {
   const target = targetOf(tier, ai);
   if (!target) return { state: 'unset' };
-  const { url, model, timeoutMs } = target;
+  const { url, model } = target;
+  let { timeoutMs } = target;
   // Browsers ask for permission on the first contact, so that must follow a tap.
-  if (!asked && !known.has(url)) return { state: 'waiting' };
+  if (!tiersFor(ai.mode).includes(tier) || (!asked && !known.has(url))) return { state: 'waiting' };
   try {
+    if (asked && (await permissionFor(url)) === 'prompt') {
+      // Someone has to read the browser's question first. Their time does not count as the computer's.
+      timeoutMs = Math.max(timeoutMs, PERMISSION_MS);
+      await findModels(url, timeoutMs);
+    }
     const { models, latencyMs } = await findModels(url, timeoutMs);
     const chosen = model || models[0];
     if (!chosen) return { state: 'failed', url, problem: 'no-model', detail: '', models };
@@ -49,16 +62,19 @@ async function checkTier(tier: Tier, ai: AiSettings, asked: boolean, known: Set<
     return { state: 'ready', url, model: chosen, models, latencyMs };
   } catch (error) {
     let problem = error instanceof AiError ? error.problem : 'unreachable';
-    // Only worth a second request when someone is waiting for the reason.
-    if (asked && problem === 'unreachable' && (await isThere(url, timeoutMs))) problem = 'refused';
+    // Only worth a closer look when someone is waiting for the reason.
+    if (asked && problem === 'unreachable') {
+      const permission = await permissionFor(url);
+      if (permission === 'denied') problem = 'blocked';
+      // While the question is still open, another request would only ask it again.
+      else if (permission !== 'prompt' && (await isThere(url, target.timeoutMs))) problem = 'refused';
+    }
     return { state: 'failed', url, problem, detail: '', models: [] };
   }
 }
 
-/** Another computer comes first, because it is usually the faster one. */
 export function pick(mode: AiSettings['mode'], tiers: Record<Tier, TierResult>): AiStatus {
-  const order: Tier[] = mode === 'auto' ? ['pc', 'local'] : mode === 'off' ? [] : [mode];
-  for (const tier of order) {
+  for (const tier of tiersFor(mode)) {
     const r = tiers[tier];
     if (r.state === 'ready') {
       return { activeTier: tier, endpointUrl: r.url, activeModel: r.model, availableModels: r.models, latencyMs: r.latencyMs, overrideMode: mode };

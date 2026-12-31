@@ -115,7 +115,62 @@ describe('finding a model', () => {
   });
 });
 
+describe('when the browser asks for permission first', () => {
+  /** Chrome on a published https page. `answer` is what the person taps, after a while. */
+  const askingBrowser = (answer: 'granted' | 'denied', afterMs = 0) => {
+    let state: PermissionState = 'prompt';
+    const asked = vi.fn();
+    vi.stubGlobal('location', { protocol: 'https:' });
+    vi.stubGlobal('navigator', { userAgent: 'Chrome', permissions: { query: async ({ name }: { name: string }) => (asked(name), { state }) } });
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: URL | Request, init: RequestInit = {}) => {
+      if (state === 'prompt') await new Promise((r) => setTimeout(r, afterMs));
+      init.signal?.throwIfAborted();
+      state = answer;
+      if (state === 'denied') throw new TypeError('Failed to fetch');
+      return plain(input, init);
+    });
+    return asked;
+  };
+  const pcOnly = settings({ mode: 'pc', pcTimeoutMs: 200 });
+
+  it('waits for the answer, and does not count that time', async () => {
+    servers = { [PC]: {} };
+    const asked = askingBrowser('granted', 600);
+    const status = await new AiRouter().detect(pcOnly, true);
+    expect(status).toMatchObject({ activeTier: 'pc' });
+    expect(status.latencyMs).toBeLessThan(200);
+    expect(asked).toHaveBeenCalledWith('local-network');
+  });
+
+  it('says so when the answer was no', async () => {
+    servers = { [PC]: {} };
+    askingBrowser('denied');
+    const router = new AiRouter();
+    await router.detect(pcOnly, true);
+    expect(router.get().tiers.pc).toMatchObject({ state: 'failed', problem: 'blocked' });
+    expect(calls).toEqual([]);
+  });
+
+  it('does not look for Ollama on a phone, which would ask a second question', async () => {
+    servers = { [PC]: {}, [LOCAL]: {} };
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/159 Mobile' });
+    const router = new AiRouter();
+    expect(await router.detect(settings(), true)).toMatchObject({ activeTier: 'pc' });
+    expect(router.get().tiers.local).toEqual({ state: 'unset' });
+    delete servers[PC];
+    await expect(router.ask(ask())).rejects.toMatchObject({ problem: 'unreachable' });
+    expect(calls.filter((c) => c.base === LOCAL)).toEqual([]);
+  });
+});
+
 describe('leaving other computers alone', () => {
+  it('contacts only the chosen one', async () => {
+    servers = { [PC]: {}, [LOCAL]: {} };
+    await new AiRouter().detect(settings({ mode: 'pc' }), true);
+    expect(new Set(calls.map((c) => c.base))).toEqual(new Set([PC]));
+  });
+
   it('contacts nothing when AI is off', async () => {
     servers = { [PC]: {}, [LOCAL]: {} };
     const router = new AiRouter();

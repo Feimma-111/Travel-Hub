@@ -158,8 +158,11 @@ offered.
 The settings page shows the commands for each, ready to copy, and says what is wrong
 if it cannot connect.
 
-**Keep Ollama off the internet.** It has no password. Use it inside your home network
-or Tailscale, and never open port 11434 on your router.
+**Keep Ollama to yourself.** It has no password. For a phone it has to listen to more than
+its own computer, so the steps start by blocking it in the firewall. Tailscale still gets
+through. Never open port 11434 on your router.
+
+Chrome asks if Travel Hub may connect to devices on your network. Choose **Allow**.
 
 ### Move your trips to another device
 
